@@ -1,0 +1,887 @@
+import 'package:flutter/material.dart';
+
+import '../../../../../core/theme/app_theme.dart';
+import '../../../../../core/widgets/mobile_page_frame.dart';
+import '../../application/stocks_providers.dart';
+import '../../catalog/stock_definition.dart';
+import '../../contracts/stocks_api.dart';
+import '../widgets/order_bottom_sheet.dart';
+import '../widgets/price_candle_chart.dart';
+
+class StockDetailScreen extends StatefulWidget {
+  const StockDetailScreen({
+    super.key,
+    required this.providers,
+    required this.quote,
+  });
+
+  final StocksProviders providers;
+  final StockQuote quote;
+
+  @override
+  State<StockDetailScreen> createState() => _StockDetailScreenState();
+}
+
+class _StockDetailScreenState extends State<StockDetailScreen> {
+  static const _periods = ['1J', '1S', '1M', '3M', '1A', '2A'];
+  String _period = '1J';
+  bool _favorite = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.providers.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    widget.providers.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quote = _currentQuote;
+    final stock = quote.stock;
+    final positive = quote.change24hBps >= 0;
+    final changeMinor = quote.priceMinor * quote.change24hBps ~/ 10000;
+    final previousClose = quote.priceMinor - changeMinor;
+    final dailyRange = (quote.priceMinor * stock.betaBps.abs() ~/ 10000).clamp(
+      1,
+      quote.priceMinor,
+    );
+    final high = quote.priceMinor + dailyRange;
+    final low = quote.priceMinor - dailyRange;
+    final color = positive ? AppColors.positive : AppColors.negative;
+
+    return MobilePageFrame(
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Retour',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          title: const SizedBox.shrink(),
+          actions: [
+            IconButton(
+              tooltip: _favorite
+                  ? 'Retirer des favoris'
+                  : 'Ajouter aux favoris',
+              onPressed: () => setState(() => _favorite = !_favorite),
+              icon: Icon(_favorite ? Icons.star_rounded : Icons.star_outline),
+              color: AppColors.gold,
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 15),
+              child: _StockIntro(
+                stock: stock,
+                priceMinor: quote.priceMinor,
+                previousCloseMinor: previousClose,
+              ),
+            ),
+            Stack(
+              children: [
+                PriceCandleChart(
+                  priceMinor: quote.priceMinor,
+                  seed: '${stock.ticker}-$_period',
+                  positive: positive,
+                  height: 204,
+                ),
+                Positioned(
+                  left: 18,
+                  top: 12,
+                  child: _RangeLabel(label: 'MAX', value: _formatLira(high)),
+                ),
+                Positioned(
+                  left: 18,
+                  bottom: 12,
+                  child: _RangeLabel(label: 'MIN', value: _formatLira(low)),
+                ),
+              ],
+            ),
+            ColoredBox(
+              color: const Color(0xFFFF980F),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                child: Row(
+                  children: [
+                    for (final period in _periods)
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => setState(() => _period = period),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF17191D),
+                            backgroundColor: _period == period
+                                ? Colors.white
+                                : Colors.transparent,
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            period,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'Réglages du graphique',
+                      onPressed: () => _showChartSettings(context),
+                      icon: const Icon(Icons.tune_rounded),
+                      color: const Color(0xFF17191D),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+              child: Column(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 22,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          _formatLira(quote.priceMinor),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 36,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${positive ? '↑' : '↓'} ${_formatLira(changeMinor.abs())} (${(quote.change24hBps.abs() / 100).toStringAsFixed(2)}%)  Dernière clôture',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: color, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _InfoCard(
+                    title: 'L’entreprise',
+                    rows: [
+                      (
+                        'Capitalisation',
+                        _formatLira(stock.shares * quote.priceMinor),
+                      ),
+                      ('Actions disponibles', _formatCount(stock.shares)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Rendement du dividende (période)',
+                          value:
+                              '${(stock.dividendYieldBps / 100).toStringAsFixed(2)}%',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Cours de l’action',
+                          value: _formatLira(quote.priceMinor),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.gold,
+                        foregroundColor: Colors.black,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      onPressed: () => _openOrder(
+                        context,
+                        widget.providers,
+                        stock,
+                        OrderSide.buy,
+                      ),
+                      child: const Text(
+                        'Acheter',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  StockQuote get _currentQuote => widget.providers.quotes.firstWhere(
+    (quote) => quote.stock.ticker == widget.quote.stock.ticker,
+    orElse: () => widget.quote,
+  );
+
+  Future<void> _showChartSettings(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Période du graphique',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final period in _periods)
+                    ChoiceChip(
+                      label: Text(period),
+                      selected: period == _period,
+                      onSelected: (_) {
+                        setState(() => _period = period);
+                        Navigator.pop(context);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openOrder(
+    BuildContext context,
+    StocksProviders providers,
+    StockDefinition stock,
+    OrderSide side,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.surface,
+    builder: (_) =>
+        OrderBottomSheet(providers: providers, stock: stock, side: side),
+  );
+}
+
+class StockPositionDetailScreen extends StatefulWidget {
+  const StockPositionDetailScreen({
+    super.key,
+    required this.providers,
+    required this.position,
+    required this.quote,
+  });
+
+  final StocksProviders providers;
+  final StockPosition position;
+  final StockQuote quote;
+
+  @override
+  State<StockPositionDetailScreen> createState() =>
+      _StockPositionDetailScreenState();
+}
+
+class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
+  static const _periods = ['1J', '1S', '1M', '3M', '1A', '2A'];
+  String _period = '1J';
+  bool _favorite = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.providers.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    widget.providers.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final position = _currentPosition;
+    if (position == null) {
+      return MobilePageFrame(
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: 'Retour',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+          ),
+          body: const Center(
+            child: Text(
+              'Cette position a été vendue.',
+              style: TextStyle(color: Colors.white70),
+            ),
+          ),
+        ),
+      );
+    }
+    final quote = widget.providers.quotes.firstWhere(
+      (item) => item.stock.ticker == position.stock.ticker,
+      orElse: () => widget.quote,
+    );
+    final stock = position.stock;
+    final gainMinor = position.unrealizedGainMinor(quote.priceMinor);
+    final costMinor = position.quantity * position.averageCostMinor;
+    final gainPercent = costMinor == 0 ? 0.0 : gainMinor * 100 / costMinor;
+    final changeMinor = quote.priceMinor * quote.change24hBps ~/ 10000;
+    final dayRange = (quote.priceMinor * stock.betaBps.abs() ~/ 10000).clamp(
+      1,
+      quote.priceMinor,
+    );
+
+    return MobilePageFrame(
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Retour',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          title: const SizedBox.shrink(),
+          actions: [
+            IconButton(
+              tooltip: 'Favori',
+              onPressed: () => setState(() => _favorite = !_favorite),
+              icon: Icon(
+                _favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+              ),
+              color: AppColors.gold,
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 15),
+              child: _StockIntro(
+                stock: stock,
+                priceMinor: quote.priceMinor,
+                previousCloseMinor: quote.priceMinor - changeMinor,
+              ),
+            ),
+            Stack(
+              children: [
+                PriceCandleChart(
+                  priceMinor: quote.priceMinor,
+                  seed: '${stock.ticker}-$_period',
+                  positive: quote.change24hBps >= 0,
+                  height: 204,
+                ),
+                Positioned(
+                  left: 18,
+                  top: 12,
+                  child: _RangeLabel(
+                    label: 'MAX',
+                    value: _formatLira(quote.priceMinor + dayRange),
+                  ),
+                ),
+                Positioned(
+                  left: 18,
+                  bottom: 12,
+                  child: _RangeLabel(
+                    label: 'MIN',
+                    value: _formatLira(quote.priceMinor - dayRange),
+                  ),
+                ),
+              ],
+            ),
+            ColoredBox(
+              color: const Color(0xFFFF980F),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                child: Row(
+                  children: [
+                    for (final period in _periods)
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => setState(() => _period = period),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF17191D),
+                            backgroundColor: _period == period
+                                ? Colors.white
+                                : Colors.transparent,
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            period,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'Réglages',
+                      onPressed: () => _showChartSettings(context),
+                      icon: const Icon(Icons.tune_rounded),
+                      color: const Color(0xFF17191D),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+              child: Column(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 22,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          _formatLira(quote.priceMinor),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 36,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${quote.change24hBps >= 0 ? '↑' : '↓'} ${_formatLira(changeMinor.abs())} (${(quote.change24hBps.abs() / 100).toStringAsFixed(2)}%)  Dernière clôture',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: quote.change24hBps >= 0
+                                ? AppColors.positive
+                                : AppColors.negative,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _InfoCard(
+                    title: 'Détail',
+                    rows: [
+                      ('Coût total', _formatLira(costMinor)),
+                      (
+                        'Plus-value',
+                        '${gainMinor >= 0 ? '+' : '−'}${_formatLira(gainMinor.abs())} (${gainPercent.toStringAsFixed(2)}%)',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _InfoCard(
+                    title: 'Ma part dans l’entreprise',
+                    rows: [
+                      (
+                        'Nombre d’actions détenues',
+                        _formatCount(position.quantity),
+                      ),
+                      (
+                        'Part de l’entreprise',
+                        stock.shares == 0
+                            ? '0,00%'
+                            : '${(position.quantity * 100 / stock.shares).toStringAsFixed(4)}%',
+                      ),
+                      ('Nombre total d’actions', _formatCount(stock.shares)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Rendement du dividende (période)',
+                          value:
+                              '${(stock.dividendYieldBps / 100).toStringAsFixed(2)}%',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _MetricCard(
+                          label: 'Cours de l’action',
+                          value: _formatLira(quote.priceMinor),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.negative,
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          onPressed: () => _openPositionOrder(
+                            context,
+                            position,
+                            OrderSide.sell,
+                          ),
+                          child: const Text(
+                            'Vendre',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.gold,
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          onPressed: () => _openPositionOrder(
+                            context,
+                            position,
+                            OrderSide.buy,
+                          ),
+                          child: const Text(
+                            'Acheter',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  StockPosition? get _currentPosition {
+    for (final position in widget.providers.positions) {
+      if (position.stock.ticker == widget.position.stock.ticker) {
+        return position;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openPositionOrder(
+    BuildContext context,
+    StockPosition position,
+    OrderSide side,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.surface,
+    builder: (_) => OrderBottomSheet(
+      providers: widget.providers,
+      stock: position.stock,
+      side: side,
+    ),
+  );
+
+  Future<void> _showChartSettings(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Période du graphique',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final period in _periods)
+                    ChoiceChip(
+                      label: Text(period),
+                      selected: period == _period,
+                      onSelected: (_) {
+                        setState(() => _period = period);
+                        Navigator.pop(context);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StockIntro extends StatelessWidget {
+  const _StockIntro({
+    required this.stock,
+    required this.priceMinor,
+    required this.previousCloseMinor,
+  });
+
+  final StockDefinition stock;
+  final int priceMinor;
+  final int previousCloseMinor;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(15),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          stock.ticker.substring(0, stock.ticker.length.clamp(1, 4)),
+          style: const TextStyle(
+            color: AppColors.gold,
+            fontSize: 12,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ),
+      const SizedBox(width: 13),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              stock.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              stock.ticker,
+              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(width: 8),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          const Text(
+            'Dernière clôture',
+            style: TextStyle(color: AppColors.muted, fontSize: 10),
+          ),
+          Text(
+            _formatLira(previousCloseMinor),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _RangeLabel extends StatelessWidget {
+  const _RangeLabel({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xFFFF980F).withValues(alpha: 0.85),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Text(
+        '$label  $value',
+        style: const TextStyle(
+          color: Color(0xFF17191D),
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  );
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.title, required this.rows});
+
+  final String title;
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(17),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final row in rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    row.$1,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: Text(
+                    row.$2,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 108,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(19),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+String _formatLira(int minor) {
+  final absolute = minor.abs();
+  final whole = absolute ~/ 100;
+  final fraction = (absolute % 100).toString().padLeft(2, '0');
+  final grouped = whole.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ' ',
+  );
+  return '${minor < 0 ? '−' : ''}$grouped,$fraction ₤';
+}
+
+String _formatCount(int value) => value.toString().replaceAllMapped(
+  RegExp(r'\B(?=(\d{3})+(?!\d))'),
+  (_) => ' ',
+);

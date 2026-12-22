@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:solaris/features/investissement/bourse/application/stocks_providers.dart';
+import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
+import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
+import 'package:solaris/features/investissement/bourse/ui/widgets/order_bottom_sheet.dart';
+
+void main() {
+  final stock = StockDefinition(
+    ticker: 'TEST',
+    name: 'Société test',
+    sector: 'Technologie',
+    initialPriceMinor: 12500,
+    shares: 100000,
+    dividendYieldBps: 250,
+    betaBps: 11000,
+    volatility: MarketVolatility.medium,
+    growth: false,
+  );
+  final quote = StockQuote(stock: stock, priceMinor: 12500, change24hBps: 175);
+
+  testWidgets(
+    'buy quantity uses a numeric field and max fills affordable shares',
+    (tester) async {
+      final api = _FakeStocksApi(quote: quote);
+      final providers = StocksProviders(api)
+        ..quotes = [quote]
+        ..stocksCashMinor = 100000;
+      addTearDown(providers.dispose);
+      await _openSheet(tester, providers, stock);
+
+      expect(find.text('Nombre total de parts'), findsOneWidget);
+      expect(find.byIcon(Icons.add), findsNothing);
+      await tester.tap(find.text('MAX · 7 parts'));
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey('order-quantity-field')),
+            )
+            .controller
+            ?.text,
+        '7',
+      );
+      expect(find.text('877,36 ₤'), findsOneWidget);
+      await tester.tap(find.text('Confirmer l’achat'));
+      await tester.pumpAndSettle();
+      expect(api.lastBuyQuantity, 7);
+    },
+  );
+
+  testWidgets('buy amount max fills the amount and shows estimated shares', (
+    tester,
+  ) async {
+    final api = _FakeStocksApi(quote: quote);
+    final providers = StocksProviders(api)
+      ..quotes = [quote]
+      ..stocksCashMinor = 100000;
+    addTearDown(providers.dispose);
+    await _openSheet(tester, providers, stock);
+
+    await tester.tap(find.text('Montant'));
+    await tester.pump();
+    await tester.tap(find.text('MAX · 1 000,00 ₤'));
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('order-amount-field')))
+          .controller
+          ?.text,
+      '1000.00',
+    );
+    expect(find.text('7 parts estimées'), findsOneWidget);
+    expect(find.text('877,36 ₤'), findsOneWidget);
+    await tester.tap(find.text('Confirmer l’achat'));
+    await tester.pumpAndSettle();
+    expect(api.lastBuyAmountMinor, 100000);
+  });
+}
+
+Future<void> _openSheet(
+  WidgetTester tester,
+  StocksProviders providers,
+  StockDefinition stock,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: FilledButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => OrderBottomSheet(
+                  providers: providers,
+                  stock: stock,
+                  side: OrderSide.buy,
+                ),
+              ),
+              child: const Text('Ouvrir ordre'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Ouvrir ordre'));
+  await tester.pumpAndSettle();
+}
+
+class _FakeStocksApi implements StocksApi {
+  _FakeStocksApi({required this.quote});
+
+  final StockQuote quote;
+  int? lastBuyQuantity;
+  int? lastBuyAmountMinor;
+
+  @override
+  Future<int> getStocksCashMinor() async => 100000;
+
+  @override
+  Future<int> getCheckingCashMinor() async => 200000;
+
+  @override
+  Future<bool> depositToStocks(int amountMinor) async => true;
+
+  @override
+  Future<bool> withdrawFromStocks(int amountMinor) async => true;
+
+  @override
+  Future<List<StockQuote>> getQuotes() async => [quote];
+
+  @override
+  Future<List<StockPosition>> getPositions() async => const [];
+
+  @override
+  Future<OrderResult> buy(StockDefinition stock, int quantity) async {
+    lastBuyQuantity = quantity;
+    return OrderResult.filled;
+  }
+
+  @override
+  Future<OrderResult> buyForAmount(
+    StockDefinition stock,
+    int amountMinor,
+  ) async {
+    lastBuyAmountMinor = amountMinor;
+    return OrderResult.filled;
+  }
+
+  @override
+  Future<OrderResult> sell(StockDefinition stock, int quantity) async =>
+      OrderResult.filled;
+
+  @override
+  Future<OrderResult> sellAll(StockDefinition stock) async =>
+      OrderResult.filled;
+}

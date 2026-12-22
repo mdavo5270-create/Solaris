@@ -1,0 +1,59 @@
+import '../../../../core/database/database_constants.dart';
+import '../catalog/stock_definition.dart';
+import '../contracts/stocks_api.dart';
+import '../contracts/stocks_repository.dart';
+import 'order_service.dart';
+
+class StocksApiImpl implements StocksApi {
+  StocksApiImpl(this.repository) : orderService = OrderService(repository);
+
+  final StocksRepository repository;
+  final OrderService orderService;
+
+  @override
+  Future<int> getStocksCashMinor() =>
+      repository.getCashMinor(DatabaseConstants.accountStocks);
+
+  @override
+  Future<int> getCheckingCashMinor() =>
+      repository.getCashMinor(DatabaseConstants.accountChecking);
+
+  @override
+  Future<bool> depositToStocks(int amountMinor) => repository.transfer(
+        DatabaseConstants.accountChecking,
+        DatabaseConstants.accountStocks,
+        amountMinor,
+      );
+
+  @override
+  Future<bool> withdrawFromStocks(int amountMinor) => repository.transfer(
+        DatabaseConstants.accountStocks,
+        DatabaseConstants.accountChecking,
+        amountMinor,
+      );
+
+  @override
+  Future<List<StockQuote>> getQuotes() => repository.getQuotes();
+
+  @override
+  Future<List<StockPosition>> getPositions() => repository.getPositions();
+
+  @override
+  Future<OrderResult> buy(StockDefinition stock, int quantity) =>
+      orderService.buy(stock, quantity);
+
+  @override
+  Future<OrderResult> buyForAmount(
+    StockDefinition stock,
+    int amountMinor,
+  ) =>
+      orderService.buyForAmount(stock, amountMinor);
+
+  @override
+  Future<OrderResult> sell(StockDefinition stock, int quantity) =>
+      orderService.sell(stock, quantity);
+
+  @override
+  Future<OrderResult> sellAll(StockDefinition stock) =>
+      orderService.sellAll(stock);
+}
