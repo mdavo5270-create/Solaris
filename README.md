@@ -1,6 +1,8 @@
-# solaris
+# Solaris
 
 A new Flutter project.
+
+Dépôt public libre d'accès.
 
 ## Getting Started
 
