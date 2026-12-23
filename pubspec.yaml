@@ -26,3 +26,4 @@ flutter:
   assets:
     - assets/catalogs/stocks.json
     - assets/config/stock_market.json
+    - assets/catalogs/cryptos.json

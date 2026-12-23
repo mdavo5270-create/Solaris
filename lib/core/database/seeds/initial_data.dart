@@ -29,6 +29,15 @@ class InitialData {
         random: random,
         now: now,
       );
+      await _ensureAccount(
+        txn,
+        id: DatabaseConstants.accountCrypto,
+        type: 'crypto',
+        name: 'Compte Crypto',
+        defaultBalance: 0,
+        random: random,
+        now: now,
+      );
 
       final profile = await txn.query('game_profile', where: 'id = 1');
       if (profile.isEmpty) {

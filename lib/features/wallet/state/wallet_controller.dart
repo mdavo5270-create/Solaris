@@ -19,6 +19,7 @@ class WalletController extends ChangeNotifier {
   };
   String _playerName = playerName;
   String _checkingAccountNumber = accountNumber;
+  String _stocksAccountName = 'Compte titres';
   bool _initialized = false;
 
   PrestigeCard get activeCard =>
@@ -26,12 +27,16 @@ class WalletController extends ChangeNotifier {
   Set<String> get unlockedCardIds => Set.unmodifiable(_unlockedCardIds);
   String get currentPlayerName => _playerName;
   String get checkingAccountNumber => _checkingAccountNumber;
+  String get stocksAccountName => _stocksAccountName;
   bool get initialized => _initialized;
 
   Future<void> initialize() async {
     final profile = await _accounts.getProfile();
     final account = await _accounts.getAccount(
       DatabaseConstants.accountChecking,
+    );
+    final stocksAccount = await _accounts.getAccount(
+      DatabaseConstants.accountStocks,
     );
     final activeId = profile['active_card_id'] as String;
     final storedUnlocks = (profile['unlocked_card_ids'] as String)
@@ -48,7 +53,10 @@ class WalletController extends ChangeNotifier {
     _activeCardId = validActiveId;
     _unlockedCardIds = storedUnlocks;
     _playerName = profile['player_name'] as String;
-    _checkingAccountNumber = account?['account_number'] as String? ?? accountNumber;
+    _checkingAccountNumber =
+        account?['account_number'] as String? ?? accountNumber;
+    _stocksAccountName =
+        stocksAccount?['display_name'] as String? ?? 'Compte titres';
     _initialized = true;
     notifyListeners();
   }

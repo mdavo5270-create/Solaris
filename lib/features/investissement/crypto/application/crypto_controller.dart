@@ -1,0 +1,71 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../contracts/crypto_api.dart';
+import '../rules/execution/crypto_order_validator.dart';
+
+/// État partagé par les écrans.
+class CryptoController extends ChangeNotifier {
+  CryptoController(this.api);
+
+  final CryptoApi api;
+  CryptoSnapshot? snapshot;
+  Object? error;
+  bool balanceHidden = false;
+
+  Timer? _timer;
+  bool _disposed = false;
+  bool _refreshing = false;
+
+  Future<void> start() async {
+    await refresh();
+    if (_disposed) return;
+    _timer ??= Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+  }
+
+  Future<void> refresh() async {
+    if (_refreshing || _disposed) return;
+    _refreshing = true;
+    try {
+      snapshot = await api.snapshot();
+      error = null;
+    } catch (e) {
+      error = e;
+    } finally {
+      _refreshing = false;
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  void toggleBalance() {
+    balanceHidden = !balanceHidden;
+    notifyListeners();
+  }
+
+  /// Exécute une opération puis recharge l'état.
+  Future<CryptoResult> run(Future<CryptoResult> Function() action) async {
+    final result = await action();
+    await _reload();
+    return result;
+  }
+
+  Future<void> toggleFavorite(String symbol) async {
+    final current = snapshot!.quote(symbol).favorite;
+    await api.setFavorite(symbol, !current);
+    await _reload();
+  }
+
+  Future<void> _reload() async {
+    if (_disposed) return;
+    snapshot = await api.snapshot();
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}

@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart' as ffi_web;
 import 'database_constants.dart';
 import 'migrations/database_migration_v1.dart';
 import 'migrations/database_migration_v2.dart';
+import 'migrations/database_migration_v3.dart';
 import 'seeds/initial_data.dart';
 
 class AppDatabase {
@@ -40,6 +41,7 @@ class AppDatabase {
       onCreate: (db, version) async {
         await _runMigration(db, DatabaseMigrationV1.statements);
         await _runMigration(db, DatabaseMigrationV2.statements);
+        await _runMigration(db, DatabaseMigrationV3.statements);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 1) {
@@ -47,6 +49,9 @@ class AppDatabase {
         }
         if (oldVersion < 2) {
           await _runMigration(db, DatabaseMigrationV2.statements);
+        }
+        if (oldVersion < 3) {
+          await _runMigration(db, DatabaseMigrationV3.statements);
         }
       },
     );

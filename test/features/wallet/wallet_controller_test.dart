@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/core/database/daos/account_dao.dart';
+import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/features/wallet/models/prestige_card.dart';
 import 'package:solaris/features/wallet/state/wallet_controller.dart';
 
@@ -35,6 +36,7 @@ void main() {
       expect(controller.activeCard.id, 'platinum');
       expect(controller.unlockedCardIds, {'base', 'platinum'});
       expect(controller.currentPlayerName, 'Joueur sauvegardé');
+      expect(controller.stocksAccountName, 'Compte-titres Solaris');
     });
   });
 }
@@ -62,5 +64,7 @@ class _FakeAccountDao extends AccountDao {
   @override
   Future<Map<String, Object?>?> getAccount(String id) async => {
     'account_number': '123456789012',
+    if (id == DatabaseConstants.accountStocks)
+      'display_name': 'Compte-titres Solaris',
   };
 }

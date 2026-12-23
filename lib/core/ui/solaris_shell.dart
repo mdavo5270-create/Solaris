@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../features/investissement/bourse/bourse_module.dart';
+import '../../features/investissement/investissement_shell.dart';
 import '../../features/wallet/ui/wallet_module.dart';
 import '../theme/app_theme.dart';
 
@@ -13,35 +13,49 @@ class SolarisShell extends StatefulWidget {
 
 class _SolarisShellState extends State<SolarisShell> {
   int _selectedIndex = 2;
+  final Set<int> _visited = {2};
 
   @override
   Widget build(BuildContext context) {
-    final selectedPage = switch (_selectedIndex) {
-      0 => const BourseModule(),
-      1 => const _DestinationPlaceholder(
-        title: 'Business',
-        subtitle: 'Gérez vos entreprises.',
-        icon: Icons.business_center_outlined,
-      ),
-      2 => const WalletModule(),
-      3 => const _DestinationPlaceholder(
-        title: 'Patrimoine',
-        subtitle: 'Votre patrimoine apparaîtra ici.',
-        icon: Icons.account_balance_wallet_outlined,
-      ),
-      _ => const _DestinationPlaceholder(
-        title: 'Profil',
-        subtitle: 'Votre profil de joueur Solaris.',
-        icon: Icons.person_outline_rounded,
-      ),
-    };
+    final pages = <Widget>[
+      _visited.contains(0)
+          ? const InvestissementShell()
+          : const SizedBox.shrink(),
+      _visited.contains(1)
+          ? const _DestinationPlaceholder(
+              title: 'Business',
+              subtitle: 'Gérez vos entreprises.',
+              icon: Icons.business_center_outlined,
+            )
+          : const SizedBox.shrink(),
+      _visited.contains(2) ? const WalletModule() : const SizedBox.shrink(),
+      _visited.contains(3)
+          ? const _DestinationPlaceholder(
+              title: 'Patrimoine',
+              subtitle: 'Votre patrimoine apparaîtra ici.',
+              icon: Icons.account_balance_wallet_outlined,
+            )
+          : const SizedBox.shrink(),
+      _visited.contains(4)
+          ? const _DestinationPlaceholder(
+              title: 'Profil',
+              subtitle: 'Votre profil de joueur Solaris.',
+              icon: Icons.person_outline_rounded,
+            )
+          : const SizedBox.shrink(),
+    ];
 
     return Scaffold(
-      body: selectedPage,
+      body: IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
-          if (index != _selectedIndex) setState(() => _selectedIndex = index);
+          if (index != _selectedIndex) {
+            setState(() {
+              _selectedIndex = index;
+              _visited.add(index);
+            });
+          }
         },
         backgroundColor: AppColors.surface,
         indicatorColor: AppColors.gold.withValues(alpha: 0.18),
@@ -54,10 +68,7 @@ class _SolarisShellState extends State<SolarisShell> {
             icon: Icon(Icons.business_center_outlined),
             label: 'Business',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.home_rounded),
-            label: 'Hub',
-          ),
+          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Hub'),
           NavigationDestination(
             icon: Icon(Icons.account_balance_wallet_outlined),
             label: 'Patrimoine',

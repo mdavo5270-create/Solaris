@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/format/money_format.dart';
-import '../../../core/widgets/smooth_sparkline.dart';
 import '../../investissement/bourse/application/stocks_providers.dart';
 import '../../investissement/bourse/contracts/stocks_api.dart';
 import '../state/wallet_controller.dart';
@@ -67,7 +67,7 @@ class WalletHomeScreen extends StatelessWidget {
                           card: controller.activeCard,
                           balanceMinor: checkingBalance,
                           onOpenServices: onOpenServices,
-                          title: '[Nom du compte-titres]',
+                          title: controller.stocksAccountName,
                           playerName: controller.currentPlayerName,
                           accountNumber: controller.checkingAccountNumber,
                         ),
@@ -92,6 +92,7 @@ class WalletHomeScreen extends StatelessWidget {
                               child: _MarketHighlight(
                                 quote: topLoser,
                                 positive: false,
+                                providers: providers!,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -99,6 +100,7 @@ class WalletHomeScreen extends StatelessWidget {
                               child: _MarketHighlight(
                                 quote: topGainer,
                                 positive: true,
+                                providers: providers!,
                               ),
                             ),
                           ],
@@ -130,6 +132,7 @@ class WalletHomeScreen extends StatelessWidget {
                                 ticker: item.position.stock.ticker,
                                 changeBps: quote?.change24hBps ?? 0,
                                 positive: positive,
+                                providers: providers!,
                               );
                             },
                           ),
@@ -160,10 +163,15 @@ class WalletHomeScreen extends StatelessWidget {
 }
 
 class _MarketHighlight extends StatelessWidget {
-  const _MarketHighlight({required this.quote, required this.positive});
+  const _MarketHighlight({
+    required this.quote,
+    required this.positive,
+    required this.providers,
+  });
 
   final StockQuote quote;
   final bool positive;
+  final StocksProviders providers;
 
   @override
   Widget build(BuildContext context) {
@@ -220,13 +228,10 @@ class _MarketHighlight extends StatelessWidget {
               SizedBox(
                 width: 58,
                 height: 36,
-                child: WalletSparkline(
-                  seed: stableSparklineSeed(
-                    quote.stock.ticker,
-                    quote.change24hBps,
-                  ),
+                child: _WalletCandleSparkline(
+                  providers: providers,
+                  ticker: quote.stock.ticker,
                   color: color,
-                  positive: positive,
                 ),
               ),
             ],
@@ -254,11 +259,13 @@ class _HoldingTile extends StatelessWidget {
     required this.ticker,
     required this.changeBps,
     required this.positive,
+    required this.providers,
   });
 
   final String ticker;
   final int changeBps;
   final bool positive;
+  final StocksProviders providers;
 
   @override
   Widget build(BuildContext context) {
@@ -278,10 +285,10 @@ class _HoldingTile extends StatelessWidget {
           SizedBox(
             width: 55,
             height: 24,
-            child: WalletSparkline(
-              seed: stableSparklineSeed(ticker, changeBps),
+            child: _WalletCandleSparkline(
+              providers: providers,
+              ticker: ticker,
               color: color,
-              positive: positive,
             ),
           ),
           Text(
@@ -296,6 +303,134 @@ class _HoldingTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _WalletCandleSparkline extends StatefulWidget {
+  const _WalletCandleSparkline({
+    required this.providers,
+    required this.ticker,
+    required this.color,
+  });
+
+  final StocksProviders providers;
+  final String ticker;
+  final Color color;
+
+  @override
+  State<_WalletCandleSparkline> createState() => _WalletCandleSparklineState();
+}
+
+class _WalletCandleSparklineState extends State<_WalletCandleSparkline> {
+  late Future<List<StockCandle>> _candles;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    widget.providers.addListener(_onProvidersChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _WalletCandleSparkline oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers) {
+      oldWidget.providers.removeListener(_onProvidersChanged);
+      widget.providers.addListener(_onProvidersChanged);
+    }
+    if (oldWidget.providers != widget.providers ||
+        oldWidget.ticker != widget.ticker) {
+      _load();
+    }
+  }
+
+  void _onProvidersChanged() {
+    if (!widget.providers.loading && mounted) {
+      setState(_load);
+    }
+  }
+
+  void _load() {
+    _candles = widget.providers.api.getCandles(
+      widget.ticker,
+      CandleResolution.daily,
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.providers.removeListener(_onProvidersChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<StockCandle>>(
+    future: _candles,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Tooltip(
+          message: 'Graphique indisponible : ${snapshot.error}',
+          child: const Icon(
+            Icons.show_chart_rounded,
+            size: 15,
+            color: walletMuted,
+          ),
+        );
+      }
+      final candles = snapshot.data;
+      if (candles == null || candles.isEmpty) {
+        return Center(child: Container(height: 1, color: walletLine));
+      }
+      return CustomPaint(
+        painter: _WalletCandlePainter(
+          closes: [for (final candle in candles) candle.closeMinor],
+          color: widget.color,
+        ),
+        child: const SizedBox.expand(),
+      );
+    },
+  );
+}
+
+class _WalletCandlePainter extends CustomPainter {
+  const _WalletCandlePainter({required this.closes, required this.color});
+
+  final List<int> closes;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (closes.length < 2 || size.isEmpty) return;
+    final minimum = closes.reduce((a, b) => a < b ? a : b);
+    final maximum = closes.reduce((a, b) => a > b ? a : b);
+    final spread = maximum - minimum;
+    final points = <Offset>[];
+    for (var index = 0; index < closes.length; index++) {
+      final x = size.width * index / (closes.length - 1);
+      final y = spread == 0
+          ? size.height / 2
+          : size.height - size.height * (closes[index] - minimum) / spread;
+      points.add(Offset(x, y));
+    }
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx, point.dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WalletCandlePainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.closes.length != closes.length ||
+      !listEquals(oldDelegate.closes, closes);
 }
 
 class _LoadingStrip extends StatelessWidget {
