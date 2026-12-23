@@ -20,11 +20,15 @@ void main() {
 
     final controller = WalletController(accounts: _FakeAccountDao());
     final providers = StocksProviders(_FakeStocksApi());
+    addTearDown(controller.dispose);
+    addTearDown(providers.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: WalletModule(
           controller: controller,
-          loadProviders: () async => providers,
+          providers: providers,
+          onOpenMarket: () {},
+          onOpenPortfolio: () {},
         ),
       ),
     );
@@ -63,7 +67,7 @@ class _FakeAccountDao extends AccountDao {
   @override
   Future<Map<String, Object?>> getProfile() async => {
     'active_card_id': 'base',
-    'unlocked_card_ids': 'base,silver,gold,platinum,diamond,black',
+    'unlocked_card_ids': 'base',
     'player_name': 'Joueur',
   };
 
@@ -116,6 +120,12 @@ class _FakeStocksApi implements StocksApi {
     String ticker,
     CandleResolution resolution,
   ) async => const [];
+
+  @override
+  Future<bool> isFavorite(String ticker) async => false;
+
+  @override
+  Future<void> setFavorite(String ticker, bool isFavorite) async {}
 
   @override
   Future<int> advanceMarket() async => 0;

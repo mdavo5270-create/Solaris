@@ -4,6 +4,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
+import 'package:solaris/core/database/migrations/database_migration_v3.dart';
+import 'package:solaris/core/database/migrations/database_migration_v4.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
@@ -51,6 +53,12 @@ void main() {
         for (final statement in DatabaseMigrationV2.statements) {
           await db.execute(statement);
         }
+        for (final statement in DatabaseMigrationV3.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV4.statements) {
+          await db.execute(statement);
+        }
       },
     );
     await InitialData.seedIfNeeded(database);
@@ -60,6 +68,100 @@ void main() {
   });
 
   tearDown(() => database.close());
+
+  test('seeds short history first and fills longer charts on demand', () async {
+    await dao.initializeMarket([stock], config);
+
+    expect(
+      await database.query(
+        'stock_candles',
+        where: 'ticker = ? AND timeframe = ?',
+        whereArgs: [stock.ticker, '5m'],
+      ),
+      hasLength(config.retention5m),
+    );
+    expect(
+      await database.query(
+        'stock_candles',
+        where: 'ticker = ? AND timeframe = ?',
+        whereArgs: [stock.ticker, '1h'],
+      ),
+      isEmpty,
+    );
+    expect(
+      await dao.getFirstCandleClosePrices('5m'),
+      containsPair(stock.ticker, isA<int>()),
+    );
+
+    await dao.ensureCandleHistory(stock, config, CandleResolution.hourly);
+    expect(
+      await database.query(
+        'stock_candles',
+        where: 'ticker = ? AND timeframe = ?',
+        whereArgs: [stock.ticker, '1h'],
+      ),
+      hasLength(config.retention1h),
+    );
+  });
+
+  test('persists and removes stock favorites in SQLite', () async {
+    expect(await dao.isFavorite(stock.ticker), isFalse);
+
+    await dao.setFavorite(stock.ticker, true);
+    expect(await dao.isFavorite(stock.ticker), isTrue);
+
+    await dao.setFavorite(stock.ticker, false);
+    expect(await dao.isFavorite(stock.ticker), isFalse);
+  });
+
+  test('catch-up keeps all ticks across batched market writes', () async {
+    const catchUpConfig = StockMarketConfig(
+      tickSeconds: 1,
+      offlineCatchUpMaxTicks: 26,
+      initialHistoryDays: 2,
+      retention5m: 288,
+      retention1h: 720,
+      retention1d: 730,
+    );
+    final now = DateTime.now();
+    await dao.initializeMarket([stock], catchUpConfig);
+    await database.update('game_profile', {
+      'current_tick': 0,
+      'last_tick_at': now
+          .subtract(const Duration(seconds: 26))
+          .millisecondsSinceEpoch,
+    }, where: 'id = 1');
+    await database.update(
+      'market_state',
+      {'tick': 0},
+      where: 'ticker = ?',
+      whereArgs: [stock.ticker],
+    );
+
+    expect(await dao.catchUp([stock], catchUpConfig, now), 26);
+    final market = (await database.query(
+      'market_state',
+      where: 'ticker = ?',
+      whereArgs: [stock.ticker],
+    )).single;
+    final latestCandle = (await database.query(
+      'stock_candles',
+      where: 'ticker = ? AND timeframe = ?',
+      whereArgs: [stock.ticker, '5m'],
+      orderBy: 'bucket_start_tick DESC',
+      limit: 1,
+    )).single;
+    expect(market['tick'], 26);
+    expect(
+      (await database.query(
+        'game_profile',
+        columns: const ['current_tick'],
+      )).single['current_tick'],
+      26,
+    );
+    expect(latestCandle['bucket_start_tick'], 25);
+    expect(latestCandle['close_minor'], market['price_minor']);
+  });
 
   test(
     'transfers and stock orders are atomic and enforce available shares',

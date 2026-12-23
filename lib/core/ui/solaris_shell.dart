@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../features/investissement/investissement_shell.dart';
-import '../../features/wallet/ui/wallet_module.dart';
 import '../theme/app_theme.dart';
 
 class SolarisShell extends StatefulWidget {
@@ -12,8 +11,8 @@ class SolarisShell extends StatefulWidget {
 }
 
 class _SolarisShellState extends State<SolarisShell> {
-  int _selectedIndex = 2;
-  final Set<int> _visited = {2};
+  int _selectedIndex = 0;
+  final Set<int> _visited = {0};
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +27,13 @@ class _SolarisShellState extends State<SolarisShell> {
               icon: Icons.business_center_outlined,
             )
           : const SizedBox.shrink(),
-      _visited.contains(2) ? const WalletModule() : const SizedBox.shrink(),
+      _visited.contains(2)
+          ? const _DestinationPlaceholder(
+              title: 'Hub',
+              subtitle: 'Bientôt disponible',
+              icon: Icons.home_rounded,
+            )
+          : const SizedBox.shrink(),
       _visited.contains(3)
           ? const _DestinationPlaceholder(
               title: 'Patrimoine',

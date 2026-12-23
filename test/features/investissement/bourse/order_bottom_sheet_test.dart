@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solaris/core/format/money_format.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
 import 'package:solaris/features/investissement/bourse/application/stocks_providers.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
+import 'package:solaris/features/investissement/bourse/rules/execution/fill_calculator.dart';
 import 'package:solaris/features/investissement/bourse/ui/widgets/order_bottom_sheet.dart';
 
 void main() {
@@ -19,6 +21,11 @@ void main() {
     growth: false,
   );
   final quote = StockQuote(stock: stock, priceMinor: 12500, change24hBps: 175);
+  final expectedSevenShareTotal = formatLira(
+    const FillCalculator()
+        .buy(stock: stock, midMinor: quote.priceMinor, quantity: 7)
+        .totalMinor,
+  );
 
   testWidgets(
     'buy quantity uses a numeric field and max fills affordable shares',
@@ -44,7 +51,7 @@ void main() {
             ?.text,
         '7',
       );
-      expect(find.text('877,36 Lira'), findsOneWidget);
+      expect(find.text(expectedSevenShareTotal), findsOneWidget);
       await tester.tap(find.text('Confirmer l’achat'));
       await tester.pumpAndSettle();
       expect(api.lastBuyQuantity, 7);
@@ -74,7 +81,7 @@ void main() {
       '1000.00',
     );
     expect(find.text('7 parts estimées'), findsOneWidget);
-    expect(find.text('877,36 Lira'), findsOneWidget);
+    expect(find.text(expectedSevenShareTotal), findsOneWidget);
     await tester.tap(find.text('Confirmer l’achat'));
     await tester.pumpAndSettle();
     expect(api.lastBuyAmountMinor, 100000);
@@ -142,6 +149,12 @@ class _FakeStocksApi implements StocksApi {
     String ticker,
     CandleResolution resolution,
   ) async => const [];
+
+  @override
+  Future<bool> isFavorite(String ticker) async => false;
+
+  @override
+  Future<void> setFavorite(String ticker, bool isFavorite) async {}
 
   @override
   Future<int> advanceMarket() async => 0;

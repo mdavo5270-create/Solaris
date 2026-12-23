@@ -12,15 +12,32 @@ class StocksProviders extends ChangeNotifier {
   int checkingCashMinor = 0;
   bool loading = false;
 
+  BigInt get portfolioMarketValueMinor {
+    final prices = {
+      for (final quote in quotes) quote.stock.ticker: quote.priceMinor,
+    };
+    return positions.fold(BigInt.zero, (total, position) {
+      final price = prices[position.stock.ticker];
+      if (price == null) return total;
+      return total + BigInt.from(position.quantity) * BigInt.from(price);
+    });
+  }
+
   Future<void> refresh() async {
     loading = true;
-    notifyListeners();
-    quotes = await api.getQuotes();
-    positions = await api.getPositions();
-    stocksCashMinor = await api.getStocksCashMinor();
-    checkingCashMinor = await api.getCheckingCashMinor();
-    loading = false;
-    notifyListeners();
+    try {
+      final nextQuotes = await api.getQuotes();
+      final nextPositions = await api.getPositions();
+      final nextStocksCashMinor = await api.getStocksCashMinor();
+      final nextCheckingCashMinor = await api.getCheckingCashMinor();
+      quotes = nextQuotes;
+      positions = nextPositions;
+      stocksCashMinor = nextStocksCashMinor;
+      checkingCashMinor = nextCheckingCashMinor;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
   }
 
   Future<bool> deposit(int amountMinor) async {
@@ -36,7 +53,7 @@ class StocksProviders extends ChangeNotifier {
   }
 
   Future<void> advanceMarket() async {
-    await api.advanceMarket();
-    await refresh();
+    final advancedTicks = await api.advanceMarket();
+    if (advancedTicks > 0) await refresh();
   }
 }

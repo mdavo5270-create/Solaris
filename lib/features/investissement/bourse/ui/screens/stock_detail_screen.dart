@@ -26,7 +26,6 @@ class StockDetailScreen extends StatefulWidget {
 class _StockDetailScreenState extends State<StockDetailScreen> {
   static const _periods = ['1J', '1S', '1M', '3M', '1A', '2A'];
   String _period = '1J';
-  bool _favorite = false;
 
   @override
   void initState() {
@@ -51,12 +50,6 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
     final positive = quote.change24hBps >= 0;
     final changeMinor = quote.priceMinor * quote.change24hBps ~/ 10000;
     final previousClose = quote.priceMinor - changeMinor;
-    final dailyRange = (quote.priceMinor * stock.betaBps.abs() ~/ 10000).clamp(
-      1,
-      quote.priceMinor,
-    );
-    final high = quote.priceMinor + dailyRange;
-    final low = quote.priceMinor - dailyRange;
     final color = positive ? AppColors.positive : AppColors.negative;
 
     return MobilePageFrame(
@@ -70,13 +63,9 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
           ),
           title: const SizedBox.shrink(),
           actions: [
-            IconButton(
-              tooltip: _favorite
-                  ? 'Retirer des favoris'
-                  : 'Ajouter aux favoris',
-              onPressed: () => setState(() => _favorite = !_favorite),
-              icon: Icon(_favorite ? Icons.star_rounded : Icons.star_outline),
-              color: AppColors.gold,
+            _PersistentFavoriteButton(
+              providers: widget.providers,
+              ticker: stock.ticker,
             ),
           ],
         ),
@@ -97,20 +86,15 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                   providers: widget.providers,
                   ticker: stock.ticker,
                   period: _period,
-                  priceMinor: quote.priceMinor,
-                  seed: '${stock.ticker}-$_period',
-                  positive: positive,
+                  marketPriceMinor: quote.priceMinor,
                   height: 204,
                 ),
-                Positioned(
-                  left: 18,
-                  top: 12,
-                  child: _RangeLabel(label: 'MAX', value: formatLira(high)),
-                ),
-                Positioned(
-                  left: 18,
-                  bottom: 12,
-                  child: _RangeLabel(label: 'MIN', value: formatLira(low)),
+                Positioned.fill(
+                  child: _DailyRangeLabels(
+                    providers: widget.providers,
+                    ticker: stock.ticker,
+                    currentPriceMinor: quote.priceMinor,
+                  ),
                 ),
               ],
             ),
@@ -327,7 +311,6 @@ class StockPositionDetailScreen extends StatefulWidget {
 class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
   static const _periods = ['1J', '1S', '1M', '3M', '1A', '2A'];
   String _period = '1J';
-  bool _favorite = false;
 
   @override
   void initState() {
@@ -377,11 +360,6 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
     final costMinor = position.quantity * position.averageCostMinor;
     final gainPercentBps = costMinor == 0 ? 0 : gainMinor * 10000 ~/ costMinor;
     final changeMinor = quote.priceMinor * quote.change24hBps ~/ 10000;
-    final dayRange = (quote.priceMinor * stock.betaBps.abs() ~/ 10000).clamp(
-      1,
-      quote.priceMinor,
-    );
-
     return MobilePageFrame(
       child: Scaffold(
         backgroundColor: AppColors.background,
@@ -393,13 +371,9 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
           ),
           title: const SizedBox.shrink(),
           actions: [
-            IconButton(
-              tooltip: 'Favori',
-              onPressed: () => setState(() => _favorite = !_favorite),
-              icon: Icon(
-                _favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-              ),
-              color: AppColors.gold,
+            _PersistentFavoriteButton(
+              providers: widget.providers,
+              ticker: stock.ticker,
             ),
           ],
         ),
@@ -420,25 +394,14 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                   providers: widget.providers,
                   ticker: stock.ticker,
                   period: _period,
-                  priceMinor: quote.priceMinor,
-                  seed: '${stock.ticker}-$_period',
-                  positive: quote.change24hBps >= 0,
+                  marketPriceMinor: quote.priceMinor,
                   height: 204,
                 ),
-                Positioned(
-                  left: 18,
-                  top: 12,
-                  child: _RangeLabel(
-                    label: 'MAX',
-                    value: formatLira(quote.priceMinor + dayRange),
-                  ),
-                ),
-                Positioned(
-                  left: 18,
-                  bottom: 12,
-                  child: _RangeLabel(
-                    label: 'MIN',
-                    value: formatLira(quote.priceMinor - dayRange),
+                Positioned.fill(
+                  child: _DailyRangeLabels(
+                    providers: widget.providers,
+                    ticker: stock.ticker,
+                    currentPriceMinor: quote.priceMinor,
                   ),
                 ),
               ],
@@ -577,11 +540,8 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                       foregroundColor: Colors.black,
                       minimumSize: const Size.fromHeight(52),
                     ),
-                    onPressed: () => _openPositionOrder(
-                      context,
-                      position,
-                      OrderSide.sell,
-                    ),
+                    onPressed: () =>
+                        _openPositionOrder(context, position, OrderSide.sell),
                     child: const Text(
                       'Vendre',
                       style: TextStyle(fontWeight: FontWeight.w800),
@@ -662,23 +622,204 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
   }
 }
 
+class _PersistentFavoriteButton extends StatefulWidget {
+  const _PersistentFavoriteButton({
+    required this.providers,
+    required this.ticker,
+  });
+
+  final StocksProviders providers;
+  final String ticker;
+
+  @override
+  State<_PersistentFavoriteButton> createState() =>
+      _PersistentFavoriteButtonState();
+}
+
+class _PersistentFavoriteButtonState extends State<_PersistentFavoriteButton> {
+  bool _isFavorite = false;
+  bool _loading = true;
+  bool _saving = false;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFavorite();
+  }
+
+  Future<void> _loadFavorite() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final isFavorite = await widget.providers.api.isFavorite(widget.ticker);
+      if (mounted) setState(() => _isFavorite = isFavorite);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Solaris stock favorites',
+          context: ErrorDescription('while loading a saved stock favorite'),
+        ),
+      );
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    final nextFavorite = !_isFavorite;
+    setState(() => _saving = true);
+    try {
+      await widget.providers.api.setFavorite(widget.ticker, nextFavorite);
+      if (mounted) setState(() => _isFavorite = nextFavorite);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Solaris stock favorites',
+          context: ErrorDescription('while saving a stock favorite'),
+        ),
+      );
+      if (mounted) {
+        setState(() => _error = error);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Impossible d’enregistrer le favori.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: _error == null
+        ? (_isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris')
+        : 'Favoris indisponibles. Appuyez pour réessayer.',
+    onPressed: _loading || _saving
+        ? null
+        : _error == null
+        ? _toggleFavorite
+        : _loadFavorite,
+    icon: Icon(
+      _error != null
+          ? Icons.error_outline
+          : _isFavorite
+          ? Icons.star_rounded
+          : Icons.star_outline_rounded,
+    ),
+    color: _error == null ? AppColors.gold : AppColors.negative,
+  );
+}
+
+class _DailyRangeLabels extends StatefulWidget {
+  const _DailyRangeLabels({
+    required this.providers,
+    required this.ticker,
+    required this.currentPriceMinor,
+  });
+
+  final StocksProviders providers;
+  final String ticker;
+  final int currentPriceMinor;
+
+  @override
+  State<_DailyRangeLabels> createState() => _DailyRangeLabelsState();
+}
+
+class _DailyRangeLabelsState extends State<_DailyRangeLabels> {
+  late Future<List<StockCandle>> _candles;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCandles();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DailyRangeLabels oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ticker != widget.ticker ||
+        oldWidget.providers != widget.providers ||
+        oldWidget.currentPriceMinor != widget.currentPriceMinor) {
+      _loadCandles();
+    }
+  }
+
+  void _loadCandles() {
+    _candles = widget.providers.api.getCandles(
+      widget.ticker,
+      CandleResolution.fiveMinutes,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<StockCandle>>(
+    future: _candles,
+    builder: (context, snapshot) {
+      final candles = snapshot.data ?? const <StockCandle>[];
+      final high = candles.isEmpty
+          ? null
+          : candles
+                .map((candle) => candle.highMinor)
+                .reduce((a, b) => a > b ? a : b);
+      final low = candles.isEmpty
+          ? null
+          : candles
+                .map((candle) => candle.lowMinor)
+                .reduce((a, b) => a < b ? a : b);
+      final unavailable = snapshot.hasError ? 'Historique indisponible' : null;
+      return IgnorePointer(
+        child: Stack(
+          children: [
+            Positioned(
+              left: 18,
+              top: 12,
+              child: Tooltip(
+                message: unavailable ?? 'Plus haut du jour',
+                child: _RangeLabel(
+                  label: 'MAX',
+                  value: high == null ? '—' : formatLira(high),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 18,
+              bottom: 12,
+              child: Tooltip(
+                message: unavailable ?? 'Plus bas du jour',
+                child: _RangeLabel(
+                  label: 'MIN',
+                  value: low == null ? '—' : formatLira(low),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class _HistoricalChart extends StatefulWidget {
   const _HistoricalChart({
     required this.providers,
     required this.ticker,
     required this.period,
-    required this.priceMinor,
-    required this.seed,
-    required this.positive,
+    required this.marketPriceMinor,
     required this.height,
   });
 
   final StocksProviders providers;
   final String ticker;
   final String period;
-  final int priceMinor;
-  final String seed;
-  final bool positive;
+  final int marketPriceMinor;
   final double height;
 
   @override
@@ -698,7 +839,9 @@ class _HistoricalChartState extends State<_HistoricalChart> {
   void didUpdateWidget(covariant _HistoricalChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.ticker != widget.ticker ||
-        oldWidget.period != widget.period) {
+        oldWidget.period != widget.period ||
+        oldWidget.providers != widget.providers ||
+        oldWidget.marketPriceMinor != widget.marketPriceMinor) {
       _loadCandles();
     }
   }
@@ -735,16 +878,13 @@ class _HistoricalChartState extends State<_HistoricalChart> {
         );
       }
       final candles = snapshot.data!;
+      if (candles.isEmpty) {
+        return SizedBox(height: widget.height);
+      }
       final visibleCandles = candles.length > 130
           ? candles.sublist(candles.length - 130)
           : candles;
-      return PriceCandleChart(
-        priceMinor: widget.priceMinor,
-        seed: widget.seed,
-        positive: widget.positive,
-        height: widget.height,
-        candles: visibleCandles,
-      );
+      return PriceCandleChart(height: widget.height, candles: visibleCandles);
     },
   );
 }

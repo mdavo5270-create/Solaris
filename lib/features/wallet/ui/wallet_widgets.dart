@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/format/money_format.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/smooth_sparkline.dart';
 import '../models/prestige_card.dart';
 import '../state/wallet_controller.dart';
 
@@ -183,9 +182,7 @@ class _WalletCardVisualState extends State<WalletCardVisual>
       ),
       const Spacer(),
       Text(
-        widget.balanceMinor == null
-            ? '[Solde]'
-            : formatLira(widget.balanceMinor!),
+        widget.balanceMinor == null ? '—' : formatLira(widget.balanceMinor!),
         style: const TextStyle(
           color: Colors.white,
           fontSize: 28,
@@ -210,14 +207,15 @@ class _WalletCardVisualState extends State<WalletCardVisual>
                     letterSpacing: 1.1,
                   ),
                 ),
-                Text(
-                  'Compte ** ${widget.accountNumber.length > 4 ? widget.accountNumber.substring(widget.accountNumber.length - 4) : widget.accountNumber}',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.74),
-                    fontSize: 10,
-                    letterSpacing: 0.8,
+                if (widget.accountNumber.isNotEmpty)
+                  Text(
+                    'Compte ** ${widget.accountNumber.length > 4 ? widget.accountNumber.substring(widget.accountNumber.length - 4) : widget.accountNumber}',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.74),
+                      fontSize: 10,
+                      letterSpacing: 0.8,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -287,27 +285,6 @@ class _WalletCardVisualState extends State<WalletCardVisual>
         ],
       ),
     ],
-  );
-}
-
-class WalletSparkline extends StatelessWidget {
-  const WalletSparkline({
-    super.key,
-    required this.seed,
-    required this.color,
-    this.positive = true,
-  });
-
-  final int seed;
-  final Color color;
-  final bool positive;
-
-  @override
-  Widget build(BuildContext context) => SmoothSparkline(
-    seed: seed,
-    color: color,
-    positive: positive,
-    strokeWidth: 1.4,
   );
 }
 

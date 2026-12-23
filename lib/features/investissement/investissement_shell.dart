@@ -37,7 +37,7 @@ class _InvestissementShellState extends State<InvestissementShell> {
   Widget build(BuildContext context) {
     final children = <Widget>[
       _visited.contains(0)
-          ? widget.bourseModule ?? const BourseModule()
+          ? widget.bourseModule ?? BourseModule(active: _selectedIndex == 0)
           : const SizedBox.shrink(),
       _visited.contains(1)
           ? widget.immobilierModule ?? const ImmobilierPlaceholderScreen()

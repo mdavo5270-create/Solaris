@@ -61,6 +61,9 @@ class WalletCardsScreen extends StatelessWidget {
                         builder: (context, _) => WalletCardVisual(
                           card: controller.activeCard,
                           balanceMinor: balanceMinor,
+                          title: controller.stocksAccountName,
+                          playerName: controller.currentPlayerName,
+                          accountNumber: controller.stocksAccountNumber,
                         ),
                       ),
                       const SizedBox(height: 26),
@@ -69,15 +72,23 @@ class WalletCardsScreen extends StatelessWidget {
                         style: TextStyle(color: walletMuted, fontSize: 14),
                       ),
                       const SizedBox(height: 12),
-                      for (final card in PrestigeCard.cards) ...[
-                        if (controller.unlockedCardIds.contains(card.id))
-                          _PrestigeCardRow(
-                            card: card,
-                            controller: controller,
-                            balanceMinor: balanceMinor,
-                          ),
-                        const SizedBox(height: 10),
-                      ],
+                      ListenableBuilder(
+                        listenable: controller,
+                        builder: (context, _) => Column(
+                          children: [
+                            for (final card in PrestigeCard.cards)
+                              if (controller.unlockedCardIds.contains(card.id))
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _PrestigeCardRow(
+                                    card: card,
+                                    controller: controller,
+                                    balanceMinor: balanceMinor,
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ),
                     ]),
                   ),
                 ),
@@ -204,7 +215,13 @@ class WalletCardDetailScreen extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
           children: [
-            WalletCardVisual(card: card, balanceMinor: balanceMinor),
+            WalletCardVisual(
+              card: card,
+              balanceMinor: balanceMinor,
+              title: controller.stocksAccountName,
+              playerName: controller.currentPlayerName,
+              accountNumber: controller.stocksAccountNumber,
+            ),
             const SizedBox(height: 24),
             Text(
               card.description,

@@ -5,25 +5,63 @@ import '../../contracts/stocks_api.dart';
 import '../widgets/stock_card_item.dart';
 import 'stock_detail_screen.dart';
 
-class StockMarketScreen extends StatelessWidget {
+class StockMarketScreen extends StatefulWidget {
   const StockMarketScreen({
     super.key,
     required this.providers,
     required this.sector,
     required this.sort,
+    this.active = true,
   });
 
   final StocksProviders providers;
   final String sector;
   final String sort;
+  final bool active;
+
+  @override
+  State<StockMarketScreen> createState() => _StockMarketScreenState();
+}
+
+class _StockMarketScreenState extends State<StockMarketScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) widget.providers.addListener(_refresh);
+  }
+
+  @override
+  void didUpdateWidget(covariant StockMarketScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers ||
+        oldWidget.active != widget.active) {
+      if (oldWidget.active) oldWidget.providers.removeListener(_refresh);
+      if (widget.active) {
+        widget.providers.addListener(_refresh);
+        setState(() {});
+      }
+    }
+  }
+
+  void _refresh() {
+    if (mounted && widget.active) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    if (widget.active) widget.providers.removeListener(_refresh);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    var quotes = List<StockQuote>.of(providers.quotes);
-    if (sector != 'Tous') {
-      quotes = quotes.where((quote) => quote.stock.sector == sector).toList();
+    var quotes = List<StockQuote>.of(widget.providers.quotes);
+    if (widget.sector != 'Tous') {
+      quotes = quotes
+          .where((quote) => quote.stock.sector == widget.sector)
+          .toList();
     }
-    switch (sort) {
+    switch (widget.sort) {
       case 'Dividende':
         quotes.sort(
           (a, b) =>
@@ -57,12 +95,14 @@ class StockMarketScreen extends StatelessWidget {
       itemBuilder: (context, index) {
         final quote = quotes[index];
         return StockCardItem(
+          key: ValueKey(quote.stock.ticker),
           quote: quote,
+          providers: widget.providers,
           rank: index + 1,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) =>
-                  StockDetailScreen(providers: providers, quote: quote),
+                  StockDetailScreen(providers: widget.providers, quote: quote),
             ),
           ),
         );

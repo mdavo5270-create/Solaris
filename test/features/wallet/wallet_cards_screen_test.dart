@@ -9,6 +9,9 @@ import 'package:solaris/features/wallet/ui/wallet_widgets.dart';
 void main() {
   testWidgets('a card can be activated from its detail screen', (tester) async {
     final controller = WalletController(accounts: _FakeAccountDao());
+    await controller.initialize(
+      portfolioMarketValueMinor: BigInt.from(100000000),
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -79,6 +82,19 @@ void main() {
 }
 
 class _FakeAccountDao extends AccountDao {
+  @override
+  Future<Map<String, Object?>> getProfile() async => {
+    'active_card_id': 'base',
+    'unlocked_card_ids': 'base',
+    'player_name': 'Joueur',
+  };
+
+  @override
+  Future<Map<String, Object?>?> getAccount(String id) async => {
+    'account_number': '123456785087',
+    'balance_minor': 0,
+  };
+
   @override
   Future<void> saveCardState({
     required String activeCardId,

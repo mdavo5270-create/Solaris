@@ -11,6 +11,7 @@ import 'database_constants.dart';
 import 'migrations/database_migration_v1.dart';
 import 'migrations/database_migration_v2.dart';
 import 'migrations/database_migration_v3.dart';
+import 'migrations/database_migration_v4.dart';
 import 'seeds/initial_data.dart';
 
 class AppDatabase {
@@ -42,6 +43,7 @@ class AppDatabase {
         await _runMigration(db, DatabaseMigrationV1.statements);
         await _runMigration(db, DatabaseMigrationV2.statements);
         await _runMigration(db, DatabaseMigrationV3.statements);
+        await _runMigration(db, DatabaseMigrationV4.statements);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 1) {
@@ -52,6 +54,9 @@ class AppDatabase {
         }
         if (oldVersion < 3) {
           await _runMigration(db, DatabaseMigrationV3.statements);
+        }
+        if (oldVersion < 4) {
+          await _runMigration(db, DatabaseMigrationV4.statements);
         }
       },
     );

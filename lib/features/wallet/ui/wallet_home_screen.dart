@@ -25,7 +25,7 @@ class WalletHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final checkingBalance = providers?.checkingCashMinor;
+    final stocksBalance = providers?.stocksCashMinor;
     final quotes = providers?.quotes ?? const <StockQuote>[];
     final positions = providers?.positions ?? const <StockPosition>[];
     final sortedMovers = List<StockQuote>.of(quotes)
@@ -65,11 +65,11 @@ class WalletHomeScreen extends StatelessWidget {
                         listenable: controller,
                         builder: (context, _) => WalletCardVisual(
                           card: controller.activeCard,
-                          balanceMinor: checkingBalance,
+                          balanceMinor: stocksBalance,
                           onOpenServices: onOpenServices,
-                          title: controller.stocksAccountName,
+                          title: 'Compte Titres',
                           playerName: controller.currentPlayerName,
-                          accountNumber: controller.checkingAccountNumber,
+                          accountNumber: controller.stocksAccountNumber,
                         ),
                       ),
                       const SizedBox(height: 28),
@@ -137,18 +137,6 @@ class WalletHomeScreen extends StatelessWidget {
                             },
                           ),
                         ),
-                      if (providers == null) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          checkingBalance == null
-                              ? 'Synchronisation du compte…'
-                              : 'Solde du compte courant : ${formatLira(checkingBalance)}',
-                          style: const TextStyle(
-                            color: walletMuted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
                       const SizedBox(height: 24),
                     ]),
                   ),

@@ -3,18 +3,21 @@ import 'package:flutter/material.dart';
 import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/widgets/smooth_sparkline.dart';
+import '../../application/stocks_providers.dart';
 import '../../contracts/stocks_api.dart';
 
 class StockCardItem extends StatelessWidget {
   const StockCardItem({
     super.key,
     required this.quote,
+    required this.providers,
     required this.rank,
     required this.onTap,
     this.positionLabel,
   });
 
   final StockQuote quote;
+  final StocksProviders providers;
   final int rank;
   final VoidCallback onTap;
   final String? positionLabel;
@@ -27,7 +30,6 @@ class StockCardItem extends StatelessWidget {
     final logoColor = stock.growth
         ? const Color(0xFFFF9C33)
         : const Color(0xFF42D49B);
-    final seed = stableSparklineSeed(stock.ticker, quote.change24hBps);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -100,10 +102,10 @@ class StockCardItem extends StatelessWidget {
                 flex: 3,
                 child: SizedBox(
                   height: 44,
-                  child: SmoothSparkline(
-                    seed: seed,
+                  child: _CandleSparkline(
+                    providers: providers,
+                    ticker: stock.ticker,
                     color: changeColor,
-                    positive: positive,
                   ),
                 ),
               ),
@@ -142,4 +144,65 @@ class StockCardItem extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CandleSparkline extends StatefulWidget {
+  const _CandleSparkline({
+    required this.providers,
+    required this.ticker,
+    required this.color,
+  });
+
+  final StocksProviders providers;
+  final String ticker;
+  final Color color;
+
+  @override
+  State<_CandleSparkline> createState() => _CandleSparklineState();
+}
+
+class _CandleSparklineState extends State<_CandleSparkline> {
+  late Future<List<StockCandle>> _candles;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCandles();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CandleSparkline oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ticker != widget.ticker ||
+        oldWidget.providers != widget.providers) {
+      _loadCandles();
+    }
+  }
+
+  void _loadCandles() {
+    _candles = widget.providers.api.getCandles(
+      widget.ticker,
+      CandleResolution.fiveMinutes,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<StockCandle>>(
+    future: _candles,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const Tooltip(
+          message: 'Historique des cours indisponible.',
+          child: Icon(Icons.error_outline, color: AppColors.muted, size: 15),
+        );
+      }
+      final values = snapshot.data
+          ?.map((candle) => candle.closeMinor)
+          .toList(growable: false);
+      if (values == null || values.length < 2) {
+        return const SizedBox.shrink();
+      }
+      return SmoothSparkline(values: values, color: widget.color);
+    },
+  );
 }

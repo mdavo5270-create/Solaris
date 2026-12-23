@@ -93,12 +93,16 @@ class StocksRepositoryImpl implements StocksRepository {
   Future<List<StockQuote>> getQuotes() async {
     final prices = await dao.getMarketPrices(catalog, config);
     final availableShares = await dao.getAvailableShares();
+    final openingPrices = await dao.getFirstCandleClosePrices('5m');
     return [
       for (final stock in catalog)
         StockQuote(
           stock: stock,
           priceMinor: prices[stock.ticker] ?? stock.initialPriceMinor,
-          change24hBps: await _change24hBps(stock),
+          change24hBps: _change24hBps(
+            prices[stock.ticker] ?? stock.initialPriceMinor,
+            openingPrices[stock.ticker],
+          ),
           availableShares: availableShares[stock.ticker] ?? 0,
         ),
     ];
@@ -129,18 +133,21 @@ class StocksRepositoryImpl implements StocksRepository {
   Future<List<StockCandle>> getCandles(
     String ticker,
     CandleResolution resolution,
-  ) => dao.getCandles(ticker, resolution);
+  ) async {
+    final stock = catalog.firstWhere((item) => item.ticker == ticker);
+    await dao.ensureCandleHistory(stock, config, resolution);
+    return dao.getCandles(ticker, resolution);
+  }
 
-  Future<int> _change24hBps(StockDefinition stock) async {
-    final candles = await dao.getCandles(
-      stock.ticker,
-      CandleResolution.fiveMinutes,
-    );
-    if (candles.isEmpty || candles.first.closeMinor <= 0) return 0;
-    final prices = await dao.getMarketPrices(catalog, config);
-    final current = prices[stock.ticker] ?? stock.initialPriceMinor;
-    return (current - candles.first.closeMinor) *
-        10000 ~/
-        candles.first.closeMinor;
+  @override
+  Future<bool> isFavorite(String ticker) => dao.isFavorite(ticker);
+
+  @override
+  Future<void> setFavorite(String ticker, bool isFavorite) =>
+      dao.setFavorite(ticker, isFavorite);
+
+  int _change24hBps(int currentPrice, int? openingPrice) {
+    if (openingPrice == null || openingPrice <= 0) return 0;
+    return (currentPrice - openingPrice) * 10000 ~/ openingPrice;
   }
 }

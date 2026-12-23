@@ -1,15 +1,25 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/engine/game_ticker.dart';
+import '../../wallet/state/wallet_controller.dart';
+import 'rules/pricing/stock_market_config.dart';
 import 'application/stocks_module_loader.dart';
 import 'application/stocks_providers.dart';
 import 'ui/screens/bourse_hub_screen.dart';
 
 class BourseModule extends StatefulWidget {
-  const BourseModule({super.key, this.providers, this.initialTabIndex = 0});
+  const BourseModule({
+    super.key,
+    this.providers,
+    this.walletController,
+    this.initialTabIndex = 0,
+    this.active = true,
+  });
 
   final StocksProviders? providers;
+  final WalletController? walletController;
   final int initialTabIndex;
+  final bool active;
 
   @override
   State<BourseModule> createState() => _BourseModuleState();
@@ -17,46 +27,66 @@ class BourseModule extends StatefulWidget {
 
 class _BourseModuleState extends State<BourseModule> {
   StocksProviders? _providers;
+  WalletController? _walletController;
   GameTicker? _ticker;
   bool _ownsProviders = false;
+  bool _ownsWalletController = false;
   Object? _initializationError;
   String _loadingMessage = 'Chargement du catalogue...';
 
   @override
   void initState() {
     super.initState();
-    final providers = widget.providers;
-    if (providers != null) {
-      _providers = providers;
-      _startTicker(providers);
-    } else {
-      _initialize();
-    }
+    _initialize();
   }
 
   @override
   void didUpdateWidget(covariant BourseModule oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.providers != widget.providers && widget.providers != null) {
-      _providers = widget.providers;
-      _startTicker(widget.providers!);
+    if (oldWidget.active != widget.active && _providers != null) {
+      if (widget.active) {
+        _startTicker(_providers!);
+      } else {
+        _ticker?.stop();
+      }
     }
   }
 
   Future<void> _initialize() async {
+    StocksProviders? providers;
+    WalletController? walletController;
     try {
       if (mounted) {
         setState(() => _loadingMessage = 'Initialisation du marché...');
       }
-      final providers = await StocksModuleLoader().load();
-      if (mounted) {
-        _ownsProviders = true;
-        setState(() => _providers = providers);
-        _startTicker(providers);
+      providers = widget.providers ?? await StocksModuleLoader().load();
+      walletController = widget.walletController ?? WalletController();
+      if (!walletController.initialized) {
+        await walletController.initialize(
+          portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
+        );
       } else {
-        providers.dispose();
+        await walletController.updateFortune(
+          checkingCashMinor: providers.checkingCashMinor,
+          stocksCashMinor: providers.stocksCashMinor,
+          portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
+        );
       }
+      if (!mounted) {
+        if (widget.providers == null) providers.dispose();
+        if (widget.walletController == null) walletController.dispose();
+        return;
+      }
+      _ownsProviders = widget.providers == null;
+      _ownsWalletController = widget.walletController == null;
+      setState(() {
+        _providers = providers;
+        _walletController = walletController;
+      });
+      if (widget.active) _startTicker(providers);
     } catch (error) {
+      if (widget.providers == null) providers?.dispose();
+      if (widget.walletController == null) walletController?.dispose();
       if (mounted) setState(() => _initializationError = error);
     }
   }
@@ -64,7 +94,7 @@ class _BourseModuleState extends State<BourseModule> {
   void _startTicker(StocksProviders providers) {
     _ticker?.stop();
     _ticker = GameTicker(
-      interval: const Duration(seconds: 50),
+      interval: const Duration(seconds: StockMarketConfig.defaultTickSeconds),
       onTick: providers.advanceMarket,
       onError: (error, stackTrace) {
         FlutterError.reportError(
@@ -84,6 +114,7 @@ class _BourseModuleState extends State<BourseModule> {
   @override
   Widget build(BuildContext context) {
     final providers = _providers;
+    final walletController = _walletController;
     final initializationError = _initializationError;
     if (initializationError != null) {
       return Scaffold(
@@ -98,7 +129,7 @@ class _BourseModuleState extends State<BourseModule> {
         ),
       );
     }
-    if (providers == null) {
+    if (providers == null || walletController == null) {
       return Scaffold(
         body: Center(
           child: Column(
@@ -114,6 +145,7 @@ class _BourseModuleState extends State<BourseModule> {
     }
     return BourseHubScreen(
       providers: providers,
+      walletController: walletController,
       initialTabIndex: widget.initialTabIndex,
     );
   }
@@ -122,6 +154,7 @@ class _BourseModuleState extends State<BourseModule> {
   void dispose() {
     _ticker?.stop();
     if (_ownsProviders) _providers?.dispose();
+    if (_ownsWalletController) _walletController?.dispose();
     super.dispose();
   }
 }

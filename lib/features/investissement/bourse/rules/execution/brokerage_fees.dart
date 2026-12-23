@@ -6,9 +6,11 @@ class BrokerageFees {
   final StockMarketConfig config;
 
   int calculate(int grossMinor) {
-    final percentage = grossMinor * config.brokerageFeeBps ~/ 10000;
-    return percentage < config.brokerageMinimumMinor
-        ? config.brokerageMinimumMinor
-        : percentage;
+    if (grossMinor <= 0) return 0;
+    final percentage =
+        BigInt.from(grossMinor) *
+        BigInt.from(config.brokerageFeeBps) ~/
+        BigInt.from(10000);
+    return config.brokerageFixedMinor + percentage.toInt();
   }
 }

@@ -3,18 +3,24 @@ import 'package:flutter/material.dart';
 import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/widgets/mobile_page_frame.dart';
+import '../../../../wallet/state/wallet_controller.dart';
+import '../../../../wallet/ui/wallet_module.dart';
 import '../../application/stocks_providers.dart';
 import 'my_portfolio_screen.dart';
 import 'stock_market_screen.dart';
+
+enum _BourseDestination { account, market, portfolio }
 
 class BourseHubScreen extends StatefulWidget {
   const BourseHubScreen({
     super.key,
     required this.providers,
+    required this.walletController,
     this.initialTabIndex = 0,
   });
 
   final StocksProviders providers;
+  final WalletController walletController;
   final int initialTabIndex;
 
   @override
@@ -22,24 +28,49 @@ class BourseHubScreen extends StatefulWidget {
 }
 
 class _BourseHubScreenState extends State<BourseHubScreen> {
-  late final bool _showMarket;
+  late _BourseDestination _destination;
   String _sector = 'Tous';
   String _sort = 'Variation';
 
   @override
   void initState() {
     super.initState();
-    _showMarket = widget.initialTabIndex.clamp(0, 1) == 0;
-    widget.providers.addListener(_refresh);
+    _destination = switch (widget.initialTabIndex) {
+      1 => _BourseDestination.market,
+      2 => _BourseDestination.portfolio,
+      _ => _BourseDestination.account,
+    };
+    widget.providers.addListener(_refreshFortune);
   }
 
-  void _refresh() {
-    if (mounted) setState(() {});
+  void _selectDestination(_BourseDestination destination) {
+    if (_destination == destination) return;
+    setState(() => _destination = destination);
+  }
+
+  Future<void> _refreshFortune() async {
+    if (!widget.walletController.initialized) return;
+    try {
+      await widget.walletController.updateFortune(
+        checkingCashMinor: widget.providers.checkingCashMinor,
+        stocksCashMinor: widget.providers.stocksCashMinor,
+        portfolioMarketValueMinor: widget.providers.portfolioMarketValueMinor,
+      );
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Solaris wallet prestige',
+          context: ErrorDescription('while updating total player wealth'),
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
-    widget.providers.removeListener(_refresh);
+    widget.providers.removeListener(_refreshFortune);
     super.dispose();
   }
 
@@ -193,23 +224,22 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = _showMarket ? 'Marché des bourses' : 'Mes actions';
+    final title = switch (_destination) {
+      _BourseDestination.account => 'Bourse',
+      _BourseDestination.market => 'Marché des actions',
+      _BourseDestination.portfolio => 'Mes actions',
+    };
     return MobilePageFrame(
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
           centerTitle: false,
-          leading: IconButton(
-            tooltip: 'Retour',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.chevron_left_rounded),
-          ),
           title: Text(
             title,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           actions: [
-            if (_showMarket)
+            if (_destination == _BourseDestination.market)
               IconButton(
                 tooltip: 'Filtres, tri et virements',
                 onPressed: _showOptions,
@@ -217,13 +247,60 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
               ),
           ],
         ),
-        body: _showMarket
-            ? StockMarketScreen(
-                providers: widget.providers,
-                sector: _sector,
-                sort: _sort,
-              )
-            : MyPortfolioScreen(providers: widget.providers),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: SegmentedButton<_BourseDestination>(
+                segments: const [
+                  ButtonSegment(
+                    value: _BourseDestination.account,
+                    icon: Icon(Icons.account_balance_wallet_outlined),
+                    label: Text('Compte'),
+                  ),
+                  ButtonSegment(
+                    value: _BourseDestination.market,
+                    icon: Icon(Icons.show_chart_rounded),
+                    label: Text('Marché'),
+                  ),
+                  ButtonSegment(
+                    value: _BourseDestination.portfolio,
+                    icon: Icon(Icons.pie_chart_outline_rounded),
+                    label: Text('Mes actions'),
+                  ),
+                ],
+                selected: {_destination},
+                onSelectionChanged: (selection) =>
+                    _selectDestination(selection.first),
+              ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _destination.index,
+                children: [
+                  WalletModule(
+                    controller: widget.walletController,
+                    providers: widget.providers,
+                    onOpenMarket: () =>
+                        _selectDestination(_BourseDestination.market),
+                    onOpenPortfolio: () =>
+                        _selectDestination(_BourseDestination.portfolio),
+                  ),
+                  StockMarketScreen(
+                    providers: widget.providers,
+                    sector: _sector,
+                    sort: _sort,
+                    active: _destination == _BourseDestination.market,
+                  ),
+                  MyPortfolioScreen(
+                    providers: widget.providers,
+                    active: _destination == _BourseDestination.portfolio,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

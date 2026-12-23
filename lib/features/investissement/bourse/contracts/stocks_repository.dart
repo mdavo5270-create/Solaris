@@ -47,4 +47,6 @@ abstract class StocksRepository {
     String ticker,
     CandleResolution resolution,
   );
+  Future<bool> isFavorite(String ticker);
+  Future<void> setFavorite(String ticker, bool isFavorite);
 }

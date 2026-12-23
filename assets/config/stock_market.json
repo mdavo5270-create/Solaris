@@ -10,8 +10,8 @@
   "rareJumpChancePerMillion": 500,
   "rareJumpMinBps": 100,
   "rareJumpMaxBps": 300,
-  "brokerageFeeBps": 15,
-  "brokerageMinimumMinor": 100,
+  "brokerageFeeBps": 20,
+  "brokerageFixedMinor": 100,
   "initialHistoryDays": 730,
   "candlesRetention": {
     "5m": 288,

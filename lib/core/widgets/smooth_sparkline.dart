@@ -1,31 +1,22 @@
 import 'package:flutter/material.dart';
 
-int stableSparklineSeed(String symbol, int variation) =>
-    symbol.codeUnits.fold<int>(
-      variation & 0x7fffffff,
-      (hash, unit) => (hash * 31 + unit) & 0x7fffffff,
-    );
-
 class SmoothSparkline extends StatelessWidget {
   const SmoothSparkline({
     super.key,
-    required this.seed,
+    required this.values,
     required this.color,
-    this.positive = true,
     this.strokeWidth = 1.6,
   });
 
-  final int seed;
+  final List<int> values;
   final Color color;
-  final bool positive;
   final double strokeWidth;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
     painter: _SmoothSparklinePainter(
-      seed: seed,
+      values: values,
       color: color,
-      positive: positive,
       strokeWidth: strokeWidth,
     ),
     child: const SizedBox.expand(),
@@ -34,38 +25,30 @@ class SmoothSparkline extends StatelessWidget {
 
 class _SmoothSparklinePainter extends CustomPainter {
   const _SmoothSparklinePainter({
-    required this.seed,
+    required this.values,
     required this.color,
-    required this.positive,
     required this.strokeWidth,
   });
 
-  final int seed;
+  final List<int> values;
   final Color color;
-  final bool positive;
   final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
+    if (size.width <= 0 || size.height <= 0 || values.length < 2) return;
 
-    var state = seed & 0x7fffffff;
-    double nextRandom() {
-      state = (state * 1103515245 + 12345) & 0x7fffffff;
-      return state / 0x7fffffff;
-    }
-
-    const pointCount = 22;
-    final points = <Offset>[];
-    var noise = 0.0;
-    for (var index = 0; index < pointCount; index++) {
-      noise = noise * 0.72 + (nextRandom() - 0.5) * 0.16;
-      final progress = index / (pointCount - 1);
-      final trend = positive ? progress * 0.38 : (1 - progress) * 0.38;
-      final level = (0.30 + trend + noise).clamp(0.08, 0.92).toDouble();
-      points.add(Offset(size.width * progress, size.height * (1 - level)));
-    }
-
+    final minimum = values.reduce((a, b) => a < b ? a : b);
+    final maximum = values.reduce((a, b) => a > b ? a : b);
+    final range = (maximum - minimum).clamp(1, 1 << 62);
+    final points = [
+      for (var index = 0; index < values.length; index++)
+        Offset(
+          size.width * index / (values.length - 1),
+          size.height -
+              (values[index] - minimum) * size.height / range.toDouble(),
+        ),
+    ];
     final path = Path()..moveTo(points.first.dx, points.first.dy);
     for (var index = 0; index < points.length - 1; index++) {
       final previous = index == 0 ? points[index] : points[index - 1];
@@ -97,8 +80,7 @@ class _SmoothSparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SmoothSparklinePainter oldDelegate) =>
-      oldDelegate.seed != seed ||
+      oldDelegate.values != values ||
       oldDelegate.color != color ||
-      oldDelegate.positive != positive ||
       oldDelegate.strokeWidth != strokeWidth;
 }

@@ -45,6 +45,13 @@ class StocksApiImpl implements StocksApi {
   ) => repository.getCandles(ticker, resolution);
 
   @override
+  Future<bool> isFavorite(String ticker) => repository.isFavorite(ticker);
+
+  @override
+  Future<void> setFavorite(String ticker, bool isFavorite) =>
+      repository.setFavorite(ticker, isFavorite);
+
+  @override
   Future<int> advanceMarket() => repository.advanceMarket(DateTime.now());
 
   @override

@@ -5,72 +5,125 @@ import '../../../core/database/database_constants.dart';
 import '../models/prestige_card.dart';
 
 class WalletController extends ChangeNotifier {
-  WalletController({AccountDao? accounts})
-    : _accounts = accounts ?? AccountDao(),
-      _activeCardId = 'base';
+  static const playerName = 'Joueur';
+  static const accountNumber = '';
 
-  static const playerName = '[Nom Prénom du joueur]';
-  static const accountNumber = '5087';
+  WalletController({AccountDao? accounts})
+    : _accounts = accounts ?? AccountDao();
 
   final AccountDao _accounts;
-  String _activeCardId;
-  Set<String> _unlockedCardIds = {
-    for (final card in PrestigeCard.cards) card.id,
-  };
-  String _playerName = playerName;
-  String _checkingAccountNumber = accountNumber;
-  String _stocksAccountName = 'Compte titres';
+  String _activeCardId = 'base';
+  Set<String> _unlockedCardIds = {'base'};
+  String _currentPlayerName = playerName;
+  String _stocksAccountNumber = '';
+  BigInt _fortuneMinor = BigInt.zero;
   bool _initialized = false;
 
-  PrestigeCard get activeCard =>
-      PrestigeCard.cards.firstWhere((card) => card.id == _activeCardId);
+  PrestigeCard get activeCard => PrestigeCard.cards.firstWhere(
+    (card) => card.id == _activeCardId,
+    orElse: () => PrestigeCard.cards.first,
+  );
   Set<String> get unlockedCardIds => Set.unmodifiable(_unlockedCardIds);
-  String get currentPlayerName => _playerName;
-  String get checkingAccountNumber => _checkingAccountNumber;
-  String get stocksAccountName => _stocksAccountName;
+  String get currentPlayerName => _currentPlayerName;
+  String get stocksAccountName => 'Compte Titres';
+  String get stocksAccountNumber => _stocksAccountNumber;
+  BigInt get fortuneMinor => _fortuneMinor;
   bool get initialized => _initialized;
 
-  Future<void> initialize() async {
+  Future<void> initialize({BigInt? portfolioMarketValueMinor}) async {
+    if (_initialized) return;
+
     final profile = await _accounts.getProfile();
-    final account = await _accounts.getAccount(
+    final checkingAccount = await _accounts.getAccount(
       DatabaseConstants.accountChecking,
     );
     final stocksAccount = await _accounts.getAccount(
       DatabaseConstants.accountStocks,
     );
-    final activeId = profile['active_card_id'] as String;
-    final storedUnlocks = (profile['unlocked_card_ids'] as String)
+    if (checkingAccount == null || stocksAccount == null) {
+      throw StateError('Les comptes nécessaires au portefeuille sont absents.');
+    }
+
+    final playerName = profile['player_name'] as String?;
+    _currentPlayerName = playerName == null || playerName.trim().isEmpty
+        ? WalletController.playerName
+        : playerName.trim();
+    _stocksAccountNumber = stocksAccount['account_number'] as String? ?? '';
+    _fortuneMinor =
+        BigInt.from((checkingAccount['balance_minor'] as num?)?.toInt() ?? 0) +
+        BigInt.from((stocksAccount['balance_minor'] as num?)?.toInt() ?? 0) +
+        (portfolioMarketValueMinor ?? BigInt.zero);
+
+    final storedUnlocks = (profile['unlocked_card_ids'] as String? ?? 'base')
         .split(',')
-        .where((id) => PrestigeCard.cards.any((card) => card.id == id))
+        .where((id) => id.isNotEmpty)
         .toSet();
-    if (storedUnlocks.isEmpty) {
-      storedUnlocks.add('base');
+    final eligibleUnlocks = _eligibleCards(_fortuneMinor);
+    final savedActiveCardId = profile['active_card_id'] as String? ?? 'base';
+    _unlockedCardIds = eligibleUnlocks;
+    _activeCardId = eligibleUnlocks.contains(savedActiveCardId)
+        ? savedActiveCardId
+        : 'base';
+
+    if (!setEquals(storedUnlocks, eligibleUnlocks) ||
+        savedActiveCardId != _activeCardId) {
+      await _accounts.saveCardState(
+        activeCardId: _activeCardId,
+        unlockedCardIds: eligibleUnlocks,
+      );
     }
-    final validActiveId = storedUnlocks.contains(activeId) ? activeId : 'base';
-    if (!storedUnlocks.contains(validActiveId)) {
-      storedUnlocks.add(validActiveId);
-    }
-    _activeCardId = validActiveId;
-    _unlockedCardIds = storedUnlocks;
-    _playerName = profile['player_name'] as String;
-    _checkingAccountNumber =
-        account?['account_number'] as String? ?? accountNumber;
-    _stocksAccountName =
-        stocksAccount?['display_name'] as String? ?? 'Compte titres';
     _initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> updateFortune({
+    required int checkingCashMinor,
+    required int stocksCashMinor,
+    required BigInt portfolioMarketValueMinor,
+  }) async {
+    if (!_initialized) {
+      throw StateError(
+        'Le portefeuille doit être initialisé avant sa mise à jour.',
+      );
+    }
+    _fortuneMinor =
+        BigInt.from(checkingCashMinor) +
+        BigInt.from(stocksCashMinor) +
+        portfolioMarketValueMinor;
+    final eligibleUnlocks = _eligibleCards(_fortuneMinor);
+    final activeCardId = eligibleUnlocks.contains(_activeCardId)
+        ? _activeCardId
+        : 'base';
+    if (setEquals(eligibleUnlocks, _unlockedCardIds) &&
+        activeCardId == _activeCardId) {
+      return;
+    }
+
+    await _accounts.saveCardState(
+      activeCardId: activeCardId,
+      unlockedCardIds: eligibleUnlocks,
+    );
+    _unlockedCardIds = eligibleUnlocks;
+    _activeCardId = activeCardId;
     notifyListeners();
   }
 
   Future<void> activateCard(PrestigeCard card) async {
     if (!_unlockedCardIds.contains(card.id)) {
-      throw StateError('Cette carte n’est pas débloquée.');
+      throw StateError('Cette carte n’est pas encore débloquée.');
     }
     if (_activeCardId == card.id) return;
-    _activeCardId = card.id;
-    notifyListeners();
+
     await _accounts.saveCardState(
       activeCardId: card.id,
       unlockedCardIds: _unlockedCardIds,
     );
+    _activeCardId = card.id;
+    notifyListeners();
   }
+
+  Set<String> _eligibleCards(BigInt fortuneMinor) => {
+    for (final card in PrestigeCard.cards)
+      if (fortuneMinor >= BigInt.from(card.unlockThresholdMinor)) card.id,
+  };
 }

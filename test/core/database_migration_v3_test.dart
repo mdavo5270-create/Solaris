@@ -5,6 +5,7 @@ import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
+import 'package:solaris/core/database/migrations/database_migration_v4.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 
 void main() {
@@ -14,11 +15,11 @@ void main() {
   });
 
   test(
-    'v1 to v3 preserves banking and stock data while resetting Crypto market',
+    'v1 to v4 preserves banking and stock data and creates stock favorites',
     () async {
       final db = await openDatabase(
         inMemoryDatabasePath,
-        version: 3,
+        version: 4,
         singleInstance: false,
         onCreate: (db, _) async {
           await _run(db, DatabaseMigrationV1.statements);
@@ -53,6 +54,7 @@ void main() {
           });
           await _run(db, DatabaseMigrationV2.statements);
           await _run(db, DatabaseMigrationV3.statements);
+          await _run(db, DatabaseMigrationV4.statements);
         },
       );
       addTearDown(db.close);
@@ -84,6 +86,8 @@ void main() {
 
       await _run(db, DatabaseMigrationV3.statements);
       await InitialData.seedIfNeeded(db);
+      await db.insert('stock_favorites', {'ticker': 'BERM', 'created_at': 789});
+      await _run(db, DatabaseMigrationV4.statements);
 
       expect(
         await db.query(
@@ -110,6 +114,14 @@ void main() {
       expect(
         await db.query(
           'stock_positions',
+          where: 'ticker = ?',
+          whereArgs: ['BERM'],
+        ),
+        hasLength(1),
+      );
+      expect(
+        await db.query(
+          'stock_favorites',
           where: 'ticker = ?',
           whereArgs: ['BERM'],
         ),
@@ -147,6 +159,13 @@ void main() {
         [
           {'balance_minor': 0, 'display_name': 'Compte Crypto'},
         ],
+      );
+      expect(
+        (await db.query(
+          'game_profile',
+          columns: const ['unlocked_card_ids'],
+        )).single['unlocked_card_ids'],
+        'base',
       );
     },
   );

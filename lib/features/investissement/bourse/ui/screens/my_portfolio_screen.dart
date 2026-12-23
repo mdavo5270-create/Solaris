@@ -6,19 +6,58 @@ import '../../contracts/stocks_api.dart';
 import '../widgets/stock_card_item.dart';
 import 'stock_detail_screen.dart';
 
-class MyPortfolioScreen extends StatelessWidget {
-  const MyPortfolioScreen({super.key, required this.providers});
+class MyPortfolioScreen extends StatefulWidget {
+  const MyPortfolioScreen({
+    super.key,
+    required this.providers,
+    this.active = true,
+  });
 
   final StocksProviders providers;
+  final bool active;
+
+  @override
+  State<MyPortfolioScreen> createState() => _MyPortfolioScreenState();
+}
+
+class _MyPortfolioScreenState extends State<MyPortfolioScreen> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) widget.providers.addListener(_refresh);
+  }
+
+  @override
+  void didUpdateWidget(covariant MyPortfolioScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers ||
+        oldWidget.active != widget.active) {
+      if (oldWidget.active) oldWidget.providers.removeListener(_refresh);
+      if (widget.active) {
+        widget.providers.addListener(_refresh);
+        setState(() {});
+      }
+    }
+  }
+
+  void _refresh() {
+    if (mounted && widget.active) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    if (widget.active) widget.providers.removeListener(_refresh);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final positions = List<StockPosition>.of(providers.positions)
+    final positions = List<StockPosition>.of(widget.providers.positions)
       ..sort((left, right) {
-        final leftQuote = providers.quotes.firstWhere(
+        final leftQuote = widget.providers.quotes.firstWhere(
           (quote) => quote.stock.ticker == left.stock.ticker,
         );
-        final rightQuote = providers.quotes.firstWhere(
+        final rightQuote = widget.providers.quotes.firstWhere(
           (quote) => quote.stock.ticker == right.stock.ticker,
         );
         return rightQuote.change24hBps.compareTo(leftQuote.change24hBps);
@@ -63,17 +102,19 @@ class MyPortfolioScreen extends StatelessWidget {
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
         final position = positions[index];
-        final quote = providers.quotes.firstWhere(
+        final quote = widget.providers.quotes.firstWhere(
           (item) => item.stock.ticker == position.stock.ticker,
         );
         return StockCardItem(
+          key: ValueKey(position.stock.ticker),
           quote: quote,
+          providers: widget.providers,
           rank: index + 1,
           positionLabel: position.stock.name,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => StockPositionDetailScreen(
-                providers: providers,
+                providers: widget.providers,
                 position: position,
                 quote: quote,
               ),

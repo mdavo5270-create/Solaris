@@ -72,6 +72,8 @@ abstract class StocksApi {
     String ticker,
     CandleResolution resolution,
   );
+  Future<bool> isFavorite(String ticker);
+  Future<void> setFavorite(String ticker, bool isFavorite);
   Future<int> advanceMarket();
   Future<OrderResult> buy(StockDefinition stock, int quantity);
   Future<OrderResult> buyForAmount(StockDefinition stock, int amountMinor);

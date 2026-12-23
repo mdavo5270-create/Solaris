@@ -78,8 +78,35 @@ class StocksDao {
           stock: stock,
           worldSeed: worldSeed,
           config: config,
+          timeframes: const {'5m'},
         );
       }
+    });
+  }
+
+  Future<void> ensureCandleHistory(
+    StockDefinition stock,
+    StockMarketConfig config,
+    CandleResolution resolution,
+  ) async {
+    if (resolution == CandleResolution.fiveMinutes) return;
+    final db = await _db;
+    await db.transaction((txn) async {
+      final profiles = await txn.query(
+        'game_profile',
+        columns: const ['world_seed'],
+        where: 'id = 1',
+      );
+      if (profiles.isEmpty) {
+        throw StateError('Game profile was not initialized');
+      }
+      await _seedHistory(
+        txn,
+        stock: stock,
+        worldSeed: profiles.single['world_seed'] as int,
+        config: config,
+        timeframes: {_resolutionName(resolution)},
+      );
     });
   }
 
@@ -128,6 +155,30 @@ class StocksDao {
       }, where: 'id = 1');
     });
     return advancedTicks;
+  }
+
+  Future<Map<String, int>> getFirstCandleClosePrices(String timeframe) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      '''
+SELECT candle.ticker, candle.close_minor
+FROM stock_candles AS candle
+INNER JOIN (
+  SELECT ticker, MIN(bucket_start_tick) AS first_bucket
+  FROM stock_candles
+  WHERE timeframe = ?
+  GROUP BY ticker
+) AS baseline
+ON candle.ticker = baseline.ticker
+AND candle.bucket_start_tick = baseline.first_bucket
+WHERE candle.timeframe = ?
+''',
+      [timeframe, timeframe],
+    );
+    return {
+      for (final row in rows)
+        row['ticker'] as String: row['close_minor'] as int,
+    };
   }
 
   Future<int> getCashMinor(String accountId) async {
@@ -240,6 +291,34 @@ class StocksDao {
           ),
         )
         .toList(growable: false);
+  }
+
+  Future<bool> isFavorite(String ticker) async {
+    final db = await _db;
+    final rows = await db.query(
+      'stock_favorites',
+      columns: const ['ticker'],
+      where: 'ticker = ?',
+      whereArgs: [ticker],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<void> setFavorite(String ticker, bool isFavorite) async {
+    final db = await _db;
+    if (isFavorite) {
+      await db.insert('stock_favorites', {
+        'ticker': ticker,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    } else {
+      await db.delete(
+        'stock_favorites',
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      );
+    }
   }
 
   Future<int> getDividendTotalMinor(String ticker) async {
@@ -523,6 +602,7 @@ class StocksDao {
     required StockDefinition stock,
     required int worldSeed,
     required StockMarketConfig config,
+    Set<String>? timeframes,
   }) async {
     final periods = <({String name, int count, int ticks})>[
       (name: '5m', count: config.retention5m, ticks: 6),
@@ -530,6 +610,7 @@ class StocksDao {
       (name: '1d', count: config.initialHistoryDays, ticks: 1728),
     ];
     for (final period in periods) {
+      if (timeframes != null && !timeframes.contains(period.name)) continue;
       final existing = await txn.query(
         'stock_candles',
         columns: const ['bucket_start_tick'],
@@ -664,35 +745,45 @@ class StocksDao {
         ),
     };
     final candles = <String, _CandleState>{};
-    for (final stock in catalog) {
-      for (final resolution in _resolutions) {
-        final rows = await txn.query(
-          'stock_candles',
-          where: 'ticker = ? AND timeframe = ?',
-          whereArgs: [stock.ticker, resolution.name],
-          orderBy: 'bucket_start_tick DESC',
-          limit: 1,
+    for (final resolution in _resolutions) {
+      final rows = await txn.rawQuery(
+        '''
+SELECT candle.*
+FROM stock_candles AS candle
+INNER JOIN (
+  SELECT ticker, MAX(bucket_start_tick) AS latest_bucket
+  FROM stock_candles
+  WHERE timeframe = ?
+  GROUP BY ticker
+) AS latest
+ON candle.ticker = latest.ticker
+AND candle.bucket_start_tick = latest.latest_bucket
+WHERE candle.timeframe = ?
+''',
+        [resolution.name, resolution.name],
+      );
+      for (final row in rows) {
+        candles[_candleKey(
+          row['ticker'] as String,
+          resolution.name,
+        )] = _CandleState(
+          bucketStartTick: row['bucket_start_tick'] as int,
+          openMinor: row['open_minor'] as int,
+          highMinor: row['high_minor'] as int,
+          lowMinor: row['low_minor'] as int,
+          closeMinor: row['close_minor'] as int,
+          volume: row['volume'] as int,
         );
-        if (rows.isNotEmpty) {
-          final row = rows.single;
-          candles[_candleKey(stock.ticker, resolution.name)] = _CandleState(
-            bucketStartTick: row['bucket_start_tick'] as int,
-            openMinor: row['open_minor'] as int,
-            highMinor: row['high_minor'] as int,
-            lowMinor: row['low_minor'] as int,
-            closeMinor: row['close_minor'] as int,
-            volume: row['volume'] as int,
-          );
-        }
       }
     }
 
     const random = DeterministicRandom();
     final pipeline = PricePipeline(config: config);
+    const ticksPerWriteBatch = 24;
+    var batch = txn.batch();
+    var dividendTotal = 0;
     for (var offset = 1; offset <= ticks; offset++) {
       final tick = currentTick + offset;
-      final batch = txn.batch();
-      var dividendTotal = 0;
       for (final stock in catalog) {
         final state = states[stock.ticker];
         if (state == null) {
@@ -784,13 +875,21 @@ class StocksDao {
           );
         }
       }
-      if (dividendTotal > 0) {
-        batch.rawUpdate(
-          'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-          [dividendTotal, DatabaseConstants.accountStocks],
-        );
+      final isBatchComplete =
+          offset % ticksPerWriteBatch == 0 || offset == ticks;
+      if (isBatchComplete) {
+        if (dividendTotal > 0) {
+          batch.rawUpdate(
+            'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
+            [dividendTotal, DatabaseConstants.accountStocks],
+          );
+        }
+        await batch.commit(noResult: true);
+        if (offset < ticks) {
+          batch = txn.batch();
+          dividendTotal = 0;
+        }
       }
-      await batch.commit(noResult: true);
     }
 
     final newCurrentTick = currentTick + ticks;

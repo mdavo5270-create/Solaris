@@ -52,6 +52,74 @@ void main() {
     expect(find.text('Vendre'), findsNothing);
   });
 
+  testWidgets('stock detail range labels come from saved daily candles', (
+    tester,
+  ) async {
+    final api = _FakeStocksApi(
+      quote: quote,
+      candles: const [
+        StockCandle(
+          bucketStartTick: 1,
+          openMinor: 12500,
+          highMinor: 16250,
+          lowMinor: 9800,
+          closeMinor: 13000,
+          volume: 100,
+        ),
+      ],
+    );
+    final providers = StocksProviders(api)..quotes = [quote];
+    addTearDown(providers.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StockMarketScreen(
+            providers: providers,
+            sector: 'Tous',
+            sort: 'Variation',
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('TEST').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('MAX  162,50 Lira'), findsOneWidget);
+    expect(find.text('MIN  98,00 Lira'), findsOneWidget);
+  });
+
+  testWidgets('stock favorite state survives leaving and reopening detail', (
+    tester,
+  ) async {
+    final api = _FakeStocksApi(quote: quote);
+    final providers = StocksProviders(api)..quotes = [quote];
+    addTearDown(providers.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StockMarketScreen(
+            providers: providers,
+            sector: 'Tous',
+            sort: 'Variation',
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('TEST').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajouter aux favoris'));
+    await tester.pumpAndSettle();
+    expect(api.favorite, isTrue);
+
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('TEST').first);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Retirer des favoris'), findsOneWidget);
+  });
+
   testWidgets('owned row opens a sell-only position detail', (tester) async {
     final providers = StocksProviders(_FakeStocksApi(quote: quote));
     providers.quotes = [quote];
@@ -80,9 +148,11 @@ void main() {
 }
 
 class _FakeStocksApi implements StocksApi {
-  _FakeStocksApi({required this.quote});
+  _FakeStocksApi({required this.quote, this.candles = const []});
 
   final StockQuote quote;
+  final List<StockCandle> candles;
+  bool favorite = false;
 
   @override
   Future<int> getStocksCashMinor() async => 1000000;
@@ -106,7 +176,15 @@ class _FakeStocksApi implements StocksApi {
   Future<List<StockCandle>> getCandles(
     String ticker,
     CandleResolution resolution,
-  ) async => const [];
+  ) async => candles;
+
+  @override
+  Future<bool> isFavorite(String ticker) async => favorite;
+
+  @override
+  Future<void> setFavorite(String ticker, bool isFavorite) async {
+    favorite = isFavorite;
+  }
 
   @override
   Future<int> advanceMarket() async => 0;

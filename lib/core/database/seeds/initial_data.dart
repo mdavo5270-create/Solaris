@@ -24,7 +24,7 @@ class InitialData {
         txn,
         id: DatabaseConstants.accountStocks,
         type: 'stocks',
-        name: 'Compte titres',
+        name: 'Compte Titres',
         defaultBalance: 0,
         random: random,
         now: now,
@@ -48,7 +48,7 @@ class InitialData {
           'last_tick_at': now,
           'player_name': 'Joueur',
           'active_card_id': 'base',
-          'unlocked_card_ids': 'base,silver,gold,platinum,diamond,black',
+          'unlocked_card_ids': 'base',
         });
       }
     });

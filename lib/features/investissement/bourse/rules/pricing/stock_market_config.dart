@@ -1,6 +1,8 @@
 class StockMarketConfig {
+  static const defaultTickSeconds = 50;
+
   const StockMarketConfig({
-    this.tickSeconds = 50,
+    this.tickSeconds = defaultTickSeconds,
     this.offlineCatchUpMaxTicks = 360,
     this.macroRegimeTicks = 2880,
     this.maxPriceMoveBps = 500,
@@ -10,8 +12,8 @@ class StockMarketConfig {
     this.rareJumpChancePerMillion = 500,
     this.rareJumpMinBps = 100,
     this.rareJumpMaxBps = 300,
-    this.brokerageFeeBps = 15,
-    this.brokerageMinimumMinor = 100,
+    this.brokerageFeeBps = 20,
+    this.brokerageFixedMinor = 100,
     this.initialHistoryDays = 730,
     this.retention5m = 288,
     this.retention1h = 720,
@@ -29,7 +31,7 @@ class StockMarketConfig {
   final int rareJumpMinBps;
   final int rareJumpMaxBps;
   final int brokerageFeeBps;
-  final int brokerageMinimumMinor;
+  final int brokerageFixedMinor;
   final int initialHistoryDays;
   final int retention5m;
   final int retention1h;
@@ -60,7 +62,7 @@ class StockMarketConfig {
       rareJumpMinBps: _positiveInt(json, 'rareJumpMinBps'),
       rareJumpMaxBps: _positiveInt(json, 'rareJumpMaxBps'),
       brokerageFeeBps: _nonnegativeInt(json, 'brokerageFeeBps'),
-      brokerageMinimumMinor: _nonnegativeInt(json, 'brokerageMinimumMinor'),
+      brokerageFixedMinor: _nonnegativeInt(json, 'brokerageFixedMinor'),
       initialHistoryDays: _positiveInt(json, 'initialHistoryDays'),
       retention5m: _positiveInt(retention, '5m'),
       retention1h: _positiveInt(retention, '1h'),
