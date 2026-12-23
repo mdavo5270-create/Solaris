@@ -106,6 +106,6 @@ int immoLevel(Set<String> badges) {
   return level > 10 ? 10 : level;
 }
 
-/// Base, Silver et Gold sont ouvertes dès le départ (maquette).
+/// Seule la carte Base est ouverte au départ ; les badges débloquent les suivantes.
 bool isCardUnlocked(ImmoCard card, Set<String> badges) =>
-    card.level <= 3 || card.level <= immoLevel(badges);
+    card.level <= immoLevel(badges);

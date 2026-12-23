@@ -20,12 +20,17 @@ class OwnedPropertyScreen extends StatelessWidget {
   final String propertyId;
 
   Future<void> _sell(BuildContext context, OwnedProperty item) async {
+    final netProceeds = saleProceedsMinor(item.valueMinor);
+    final saleFee = item.valueMinor - netProceeds;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Confirmer la vente'),
         content: Text(
-          'Vendre ${item.property.name} pour ${formatLira(item.valueMinor)} ?',
+          'Vendre ${item.property.name} ?\n'
+          'Valeur : ${formatLira(item.valueMinor)}\n'
+          'Frais de vente (12 %) : ${formatLira(saleFee)}\n'
+          'Montant net crédité : ${formatLira(netProceeds)}',
         ),
         actions: [
           TextButton(

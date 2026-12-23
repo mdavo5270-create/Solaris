@@ -218,14 +218,22 @@ void main() {
     await dao.upgrade('p16', 'paint');
     expect(await dao.sell('p16'), ImmoResult.done);
     final snapshot = await dao.load();
-    expect(snapshot.balanceMinor, 46350000);
+    expect(snapshot.balanceMinor, 40788000);
     expect(snapshot.owned, isEmpty);
     expect(snapshot.badges, contains('first_roof'));
     expect(await dao.sell('p16'), ImmoResult.notOwned);
     expect(await database.query('property_ledger'), hasLength(3));
+    final sale = (await database.query(
+      'property_ledger',
+      where: "kind = 'sell'",
+    )).single;
+    expect(sale['amount_minor'], 40788000);
   });
 
   test('badges débloqués, carte et favoris persistés', () async {
+    expect(await dao.selectCard('base'), ImmoResult.done);
+    expect(await dao.selectCard('silver'), ImmoResult.cardLocked);
+    expect(await dao.selectCard('gold'), ImmoResult.cardLocked);
     expect(await dao.selectCard('legend'), ImmoResult.cardLocked);
     await fund(1000000000);
     for (final id in ['p01', 'p02', 'p03', 'p04']) {

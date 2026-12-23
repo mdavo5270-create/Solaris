@@ -55,6 +55,12 @@ void main() {
     expect(find.text('Améliorations (0/7)'), findsOneWidget);
     expect(find.text('Vendre'), findsOneWidget);
     expect(find.text('Acheter'), findsNothing);
+    await tester.tap(find.text('Vendre'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Frais de vente (12 %)'), findsOneWidget);
+    expect(find.textContaining('Montant net crédité'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('l’accueil affiche les données et ouvre les Services', (

@@ -166,6 +166,7 @@ class ImmoDao implements ImmoRepository {
   Future<ImmoResult> sell(String propertyId) => _run((txn, now) async {
     final item = (await _owned(txn))[propertyId];
     if (item == null) return ImmoResult.notOwned;
+    final proceeds = saleProceedsMinor(item.valueMinor);
     // Le détail courant est supprimé ; le journal append-only reste.
     await txn.delete(
       'property_upgrades',
@@ -177,8 +178,8 @@ class ImmoDao implements ImmoRepository {
       where: 'property_id = ?',
       whereArgs: [propertyId],
     );
-    await _credit(txn, item.valueMinor);
-    await _journal(txn, propertyId, 'sell', item.valueMinor, now);
+    await _credit(txn, proceeds);
+    await _journal(txn, propertyId, 'sell', proceeds, now);
     return ImmoResult.done;
   });
 

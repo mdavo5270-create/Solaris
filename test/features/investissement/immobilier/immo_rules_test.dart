@@ -61,6 +61,22 @@ void main() {
     expect(applyBps(9000000000000000, 5000), 4500000000000000);
   });
 
+  test('les frais de vente rendent les améliorations non rentables', () {
+    const price = 100000000;
+    final improvementCost = UpgradeType.values.fold(
+      0,
+      (total, type) => total + type.costMinor(price),
+    );
+    final netWithoutUpgrades = saleProceedsMinor(price);
+    final netWithUpgrades = saleProceedsMinor(
+      propertyValueMinor(price, UpgradeType.values),
+    );
+
+    expect(saleFeeBps, 1200);
+    expect(netWithoutUpgrades, lessThan(price));
+    expect(netWithUpgrades, lessThan(price + improvementCost));
+  });
+
   test('10 cartes, 10 badges, progression croissante', () {
     expect(ImmoCard.cards, hasLength(10));
     expect(ImmoBadge.badges, hasLength(10));
@@ -70,7 +86,9 @@ void main() {
         greaterThan(ImmoCard.cards[i - 1].rentBonusBps),
       );
     }
-    expect(isCardUnlocked(ImmoCard.byId('gold'), {}), isTrue);
+    expect(isCardUnlocked(ImmoCard.byId('base'), {}), isTrue);
+    expect(isCardUnlocked(ImmoCard.byId('silver'), {}), isFalse);
+    expect(isCardUnlocked(ImmoCard.byId('gold'), {}), isFalse);
     expect(isCardUnlocked(ImmoCard.byId('platinum'), {}), isFalse);
   });
 
