@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/engine/game_ticker.dart';
+import '../../../core/transfers/transfer_service.dart';
 import '../../investissement/bourse/application/stocks_module_loader.dart';
 import '../../investissement/bourse/application/stocks_providers.dart';
 import '../../investissement/bourse/bourse_module.dart';
@@ -12,15 +14,20 @@ import 'wallet_widgets.dart';
 enum _WalletDestination { wallet, services, cards }
 
 class WalletModule extends StatefulWidget {
-  const WalletModule({super.key});
+  const WalletModule({super.key, this.controller, this.loadProviders});
+
+  final WalletController? controller;
+  final Future<StocksProviders> Function()? loadProviders;
 
   @override
   State<WalletModule> createState() => _WalletModuleState();
 }
 
 class _WalletModuleState extends State<WalletModule> {
-  final WalletController _controller = WalletController();
+  late final WalletController _controller =
+      widget.controller ?? WalletController();
   StocksProviders? _providers;
+  GameTicker? _ticker;
   Object? _loadError;
   bool _loading = true;
   _WalletDestination _destination = _WalletDestination.wallet;
@@ -37,12 +44,30 @@ class _WalletModuleState extends State<WalletModule> {
       _loadError = null;
     });
     try {
-      final providers = await StocksModuleLoader().load();
+      await _controller.initialize();
+      final providers =
+          await (widget.loadProviders?.call() ?? StocksModuleLoader().load());
       if (!mounted) {
         providers.dispose();
         return;
       }
       providers.addListener(_refresh);
+      _ticker = GameTicker(
+        interval: const Duration(seconds: 50),
+        onTick: providers.advanceMarket,
+        onError: (error, stackTrace) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stackTrace,
+              library: 'Solaris market ticker',
+              context: ErrorDescription(
+                'while advancing the offline stock market',
+              ),
+            ),
+          );
+        },
+      )..start();
       setState(() {
         _providers = providers;
         _loading = false;
@@ -62,6 +87,7 @@ class _WalletModuleState extends State<WalletModule> {
 
   @override
   void dispose() {
+    _ticker?.stop();
     _providers?.removeListener(_refresh);
     _providers?.dispose();
     _controller.dispose();
@@ -111,6 +137,7 @@ class _WalletModuleState extends State<WalletModule> {
       _WalletDestination.services => WalletServicesScreen(
         onBack: () => _selectDestination(_WalletDestination.wallet),
         onOpenCards: () => _selectDestination(_WalletDestination.cards),
+        transferService: LocalTransferService(),
       ),
       _WalletDestination.cards => WalletCardsScreen(
         controller: _controller,

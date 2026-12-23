@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/widgets/smooth_sparkline.dart';
 import '../../contracts/stocks_api.dart';
@@ -114,7 +115,7 @@ class StockCardItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      _formatLira(quote.priceMinor),
+                      formatLira(quote.priceMinor),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -125,7 +126,7 @@ class StockCardItem extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${positive ? '+' : '−'}${(quote.change24hBps.abs() / 100).toStringAsFixed(2)}%',
+                      '${positive ? '+' : '−'}${formatPercent(quote.change24hBps.abs())}',
                       style: TextStyle(
                         color: changeColor,
                         fontSize: 10,
@@ -140,15 +141,5 @@ class StockCardItem extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _formatLira(int minor) {
-    final whole = minor.abs() ~/ 100;
-    final fraction = (minor.abs() % 100).toString().padLeft(2, '0');
-    final grouped = whole.toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (_) => ' ',
-    );
-    return '${minor < 0 ? '−' : ''}$grouped,$fraction ₤';
   }
 }

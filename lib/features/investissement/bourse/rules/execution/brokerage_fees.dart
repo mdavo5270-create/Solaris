@@ -1,8 +1,14 @@
+import '../pricing/stock_market_config.dart';
+
 class BrokerageFees {
-  const BrokerageFees();
+  const BrokerageFees({this.config = const StockMarketConfig()});
+
+  final StockMarketConfig config;
 
   int calculate(int grossMinor) {
-    final percentage = grossMinor * 15 ~/ 10000;
-    return percentage < 100 ? 100 : percentage;
+    final percentage = grossMinor * config.brokerageFeeBps ~/ 10000;
+    return percentage < config.brokerageMinimumMinor
+        ? config.brokerageMinimumMinor
+        : percentage;
   }
 }

@@ -4,7 +4,11 @@ import 'slippage_calculator.dart';
 import 'spread_calculator.dart';
 
 class FillResult {
-  const FillResult({required this.quantity, required this.unitMinor, required this.feesMinor});
+  const FillResult({
+    required this.quantity,
+    required this.unitMinor,
+    required this.feesMinor,
+  });
   final int quantity;
   final int unitMinor;
   final int feesMinor;

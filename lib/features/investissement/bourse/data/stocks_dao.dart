@@ -1,12 +1,134 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/database_constants.dart';
+import '../../../../core/engine/offline_calculator.dart';
 import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
-import '../contracts/stocks_repository.dart';
+import '../rules/execution/fill_calculator.dart';
+import '../rules/pricing/deterministic_random.dart';
+import '../rules/pricing/price_pipeline.dart';
+import '../rules/pricing/stock_market_config.dart';
 
 class StocksDao {
-  Future<Database> get _db => AppDatabase.instance;
+  StocksDao({Future<Database> Function()? databaseProvider})
+    : _databaseProvider = databaseProvider ?? (() => AppDatabase.instance);
+
+  final Future<Database> Function() _databaseProvider;
+
+  Future<Database> get _db => _databaseProvider();
+
+  Future<void> initializeMarket(
+    List<StockDefinition> catalog,
+    StockMarketConfig config,
+  ) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      final profiles = await txn.query('game_profile', where: 'id = 1');
+      if (profiles.isEmpty) {
+        throw StateError('Game profile was not initialized');
+      }
+      final profile = profiles.single;
+      final worldSeed = profile['world_seed'] as int;
+      final currentTick = profile['current_tick'] as int;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (final stock in catalog) {
+        final states = await txn.query(
+          'market_state',
+          where: 'ticker = ?',
+          whereArgs: [stock.ticker],
+          limit: 1,
+        );
+        final positions = await txn.query(
+          'stock_positions',
+          columns: const ['quantity'],
+          where: 'ticker = ?',
+          whereArgs: [stock.ticker],
+          limit: 1,
+        );
+        final owned = positions.isEmpty
+            ? 0
+            : positions.single['quantity'] as int;
+        if (states.isEmpty) {
+          await txn.insert('market_state', {
+            'ticker': stock.ticker,
+            'price_minor': stock.initialPriceMinor,
+            'tick': currentTick,
+            'seed': worldSeed,
+            'updated_at': now,
+            'float_shares': stock.floatShares,
+            'available_shares': stock.floatShares - owned,
+          });
+        } else if (states.single['float_shares'] == 0) {
+          await txn.update(
+            'market_state',
+            {
+              'float_shares': stock.floatShares,
+              'available_shares': (stock.floatShares - owned).clamp(
+                0,
+                stock.floatShares,
+              ),
+            },
+            where: 'ticker = ?',
+            whereArgs: [stock.ticker],
+          );
+        }
+        await _seedHistory(
+          txn,
+          stock: stock,
+          worldSeed: worldSeed,
+          config: config,
+        );
+      }
+    });
+  }
+
+  Future<int> catchUp(
+    List<StockDefinition> catalog,
+    StockMarketConfig config,
+    DateTime now,
+  ) async {
+    final db = await _db;
+    var advancedTicks = 0;
+    await db.transaction((txn) async {
+      final profiles = await txn.query('game_profile', where: 'id = 1');
+      if (profiles.isEmpty) {
+        throw StateError('Game profile was not initialized');
+      }
+      final profile = profiles.single;
+      final worldSeed = profile['world_seed'] as int;
+      final currentTick = profile['current_tick'] as int;
+      final lastTickAt = DateTime.fromMillisecondsSinceEpoch(
+        profile['last_tick_at'] as int,
+      );
+      final calculator = OfflineCalculator(
+        tickSeconds: config.tickSeconds,
+        maximumTicks: config.offlineCatchUpMaxTicks,
+      );
+      advancedTicks = calculator.calculateTicks(now, lastTickAt);
+      if (advancedTicks == 0) return;
+
+      final nextTickAt = calculator.nextTickAt(
+        now: now,
+        lastTickAt: lastTickAt,
+        ticks: advancedTicks,
+      );
+      await _advanceTicks(
+        txn,
+        catalog: catalog,
+        config: config,
+        worldSeed: worldSeed,
+        currentTick: currentTick,
+        ticks: advancedTicks,
+        updatedAt: nextTickAt.millisecondsSinceEpoch,
+      );
+      await txn.update('game_profile', {
+        'current_tick': currentTick + advancedTicks,
+        'last_tick_at': nextTickAt.millisecondsSinceEpoch,
+      }, where: 'id = 1');
+    });
+    return advancedTicks;
+  }
 
   Future<int> getCashMinor(String accountId) async {
     final db = await _db;
@@ -16,26 +138,10 @@ class StocksDao {
       where: 'id = ?',
       whereArgs: [accountId],
     );
-    if (rows.isEmpty) return 0;
-    return rows.first['balance_minor'] as int;
-  }
-
-  Future<void> setMarketPrices(Map<String, int> prices) async {
-    if (prices.isEmpty) return;
-    final db = await _db;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      final now = DateTime.now().millisecondsSinceEpoch;
-      for (final entry in prices.entries) {
-        batch.update(
-          'market_state',
-          {'price_minor': entry.value, 'updated_at': now},
-          where: 'ticker = ?',
-          whereArgs: [entry.key],
-        );
-      }
-      await batch.commit(noResult: true);
-    });
+    if (rows.isEmpty) {
+      throw StateError('Compte bancaire introuvable : $accountId');
+    }
+    return rows.single['balance_minor'] as int;
   }
 
   Future<bool> transfer(
@@ -43,103 +149,15 @@ class StocksDao {
     String toAccountId,
     int amountMinor,
   ) async {
-    if (amountMinor <= 0) return false;
-    final db = await _db;
-    return db.transaction((txn) async {
-      final from = await txn.query(
-        'bank_accounts',
-        columns: const ['balance_minor'],
-        where: 'id = ?',
-        whereArgs: [fromAccountId],
-      );
-      if (from.isEmpty) return false;
-      final balance = from.first['balance_minor'] as int;
-      if (balance < amountMinor) return false;
-      await txn.update(
-        'bank_accounts',
-        {'balance_minor': balance - amountMinor},
-        where: 'id = ?',
-        whereArgs: [fromAccountId],
-      );
-      await txn.rawUpdate(
-        'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-        [amountMinor, toAccountId],
-      );
-      return true;
-    });
-  }
-
-  Future<void> creditAndAppendDividends(List<DividendCredit> amounts) async {
-    final credits = amounts.where((entry) => entry.amountMinor > 0).toList();
-    if (credits.isEmpty) return;
-    final db = await _db;
-    await db.transaction((txn) async {
-      final total = credits.fold<int>(
-        0,
-        (sum, entry) => sum + entry.amountMinor,
-      );
-      await txn.rawUpdate(
-        'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-        [total, 'acc_stocks'],
-      );
-      final batch = txn.batch();
-      final now = DateTime.now().millisecondsSinceEpoch;
-      for (final entry in credits) {
-        batch.insert('stock_dividend_ledger', {
-          'ticker': entry.ticker,
-          'amount_minor': entry.amountMinor,
-          'created_at': now,
-        });
-      }
-      await batch.commit(noResult: true);
-    });
-  }
-
-  Future<List<Map<String, Object?>>> getPositionRows() async {
-    final db = await _db;
-    final rows = await db.query('stock_positions');
-    return rows.map(Map<String, Object?>.from).toList(growable: false);
-  }
-
-  Future<bool> debitAccount(String accountId, int amountMinor) async {
-    if (amountMinor <= 0) return false;
-    final db = await _db;
-    return db.transaction((txn) async {
-      final rows = await txn.query(
-        'bank_accounts',
-        columns: const ['balance_minor'],
-        where: 'id = ?',
-        whereArgs: [accountId],
-      );
-      if (rows.isEmpty) return false;
-      final balance = rows.first['balance_minor'] as int;
-      if (balance < amountMinor) return false;
-      await txn.update(
-        'bank_accounts',
-        {'balance_minor': balance - amountMinor},
-        where: 'id = ?',
-        whereArgs: [accountId],
-      );
-      return true;
-    });
-  }
-
-  Future<void> creditAccount(String accountId, int amountMinor) async {
-    if (amountMinor <= 0) return;
-    final db = await _db;
-    await db.rawUpdate(
-      'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-      [amountMinor, accountId],
+    final kind = fromAccountId == DatabaseConstants.accountChecking
+        ? 'deposit'
+        : 'withdraw';
+    return AccountTransferDao(databaseProvider: _databaseProvider).transfer(
+      fromAccountId: fromAccountId,
+      toAccountId: toAccountId,
+      amountMinor: amountMinor,
+      kind: kind,
     );
-  }
-
-  Future<void> appendDividend(String ticker, int amountMinor) async {
-    final db = await _db;
-    await db.insert('stock_dividend_ledger', {
-      'ticker': ticker,
-      'amount_minor': amountMinor,
-      'created_at': DateTime.now().millisecondsSinceEpoch,
-    });
   }
 
   Future<int> getPriceMinor(String ticker) async {
@@ -150,30 +168,15 @@ class StocksDao {
       where: 'ticker = ?',
       whereArgs: [ticker],
     );
-    return rows.isEmpty ? 0 : rows.first['price_minor'] as int;
+    if (rows.isEmpty) throw StateError('Cours introuvable pour $ticker');
+    return rows.single['price_minor'] as int;
   }
 
   Future<Map<String, int>> getMarketPrices(
     List<StockDefinition> catalog,
+    StockMarketConfig config,
   ) async {
     final db = await _db;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final stock in catalog) {
-        batch.insert(
-          'market_state',
-          {
-            'ticker': stock.ticker,
-            'price_minor': stock.initialPriceMinor,
-            'tick': 0,
-            'seed': 0,
-            'updated_at': DateTime.now().millisecondsSinceEpoch,
-          },
-          conflictAlgorithm: ConflictAlgorithm.ignore,
-        );
-      }
-      await batch.commit(noResult: true);
-    });
     final rows = await db.query(
       'market_state',
       columns: const ['ticker', 'price_minor'],
@@ -184,14 +187,16 @@ class StocksDao {
     };
   }
 
-  Future<void> setPriceMinor(String ticker, int priceMinor) async {
+  Future<Map<String, int>> getAvailableShares() async {
     final db = await _db;
-    await db.insert(
+    final rows = await db.query(
       'market_state',
-      {'ticker': ticker, 'price_minor': priceMinor, 'tick': 0, 'seed': 0,
-       'updated_at': DateTime.now().millisecondsSinceEpoch},
-      conflictAlgorithm: ConflictAlgorithm.replace,
+      columns: const ['ticker', 'available_shares'],
     );
+    return {
+      for (final row in rows)
+        row['ticker'] as String: row['available_shares'] as int,
+    };
   }
 
   Future<Map<String, Object?>?> getPositionRow(String ticker) async {
@@ -200,51 +205,866 @@ class StocksDao {
       'stock_positions',
       where: 'ticker = ?',
       whereArgs: [ticker],
+      limit: 1,
     );
-    if (rows.isEmpty) return null;
-    return Map<String, Object?>.from(rows.first);
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.single);
   }
 
-  Future<void> savePosition(
+  Future<List<Map<String, Object?>>> getPositionRows() async {
+    final db = await _db;
+    final rows = await db.query('stock_positions');
+    return rows.map(Map<String, Object?>.from).toList(growable: false);
+  }
+
+  Future<List<StockCandle>> getCandles(
     String ticker,
-    int quantity,
-    int averageCostMinor,
+    CandleResolution resolution,
   ) async {
     final db = await _db;
-    if (quantity <= 0) {
-      await db.delete(
-        'stock_positions',
-        where: 'ticker = ?',
-        whereArgs: [ticker],
-      );
-      return;
-    }
-    await db.insert(
-      'stock_positions',
-      {
-        'ticker': ticker,
-        'quantity': quantity,
-        'average_cost_minor': averageCostMinor,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
+    final rows = await db.query(
+      'stock_candles',
+      where: 'ticker = ? AND timeframe = ?',
+      whereArgs: [ticker, _resolutionName(resolution)],
+      orderBy: 'bucket_start_tick DESC',
+      limit: _resolutionLimit(resolution),
+    );
+    return rows.reversed
+        .map(
+          (row) => StockCandle(
+            bucketStartTick: row['bucket_start_tick'] as int,
+            openMinor: row['open_minor'] as int,
+            highMinor: row['high_minor'] as int,
+            lowMinor: row['low_minor'] as int,
+            closeMinor: row['close_minor'] as int,
+            volume: row['volume'] as int,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<int> getDividendTotalMinor(String ticker) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      'SELECT COALESCE(SUM(amount_minor), 0) AS total_minor FROM stock_dividend_ledger WHERE ticker = ?',
+      [ticker],
+    );
+    return rows.single['total_minor'] as int;
+  }
+
+  Future<Map<String, Object?>> getAccount(String id) async {
+    final db = await _db;
+    final rows = await db.query(
+      'bank_accounts',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('Compte bancaire introuvable : $id');
+    return Map<String, Object?>.from(rows.single);
+  }
+
+  Future<int> getCurrentTick() async {
+    final db = await _db;
+    final rows = await db.query(
+      'game_profile',
+      columns: const ['current_tick'],
+      where: 'id = 1',
+    );
+    if (rows.isEmpty) throw StateError('Game profile was not initialized');
+    return rows.single['current_tick'] as int;
+  }
+
+  Future<int> getMarketTick(String ticker) async {
+    final db = await _db;
+    final rows = await db.query(
+      'market_state',
+      columns: const ['tick'],
+      where: 'ticker = ?',
+      whereArgs: [ticker],
+    );
+    if (rows.isEmpty) throw StateError('Cours introuvable pour $ticker');
+    return rows.single['tick'] as int;
+  }
+
+  Future<OrderResult> buy(
+    StockDefinition stock,
+    int quantity,
+    FillCalculator calculator,
+  ) async {
+    if (quantity <= 0) return OrderResult.invalidQuantity;
+    final db = await _db;
+    return db.transaction((txn) => _placeBuy(txn, stock, quantity, calculator));
+  }
+
+  Future<OrderResult> buyForAmount(
+    StockDefinition stock,
+    int amountMinor,
+    FillCalculator calculator,
+  ) async {
+    if (amountMinor <= 0) return OrderResult.invalidQuantity;
+    final db = await _db;
+    return db.transaction((txn) async {
+      final market = await _marketRow(txn, stock.ticker);
+      final cash = await _accountBalance(txn, DatabaseConstants.accountStocks);
+      if (cash < amountMinor) return OrderResult.insufficientFunds;
+      final budget = amountMinor;
+      final available = market['available_shares'] as int;
+      if (available == 0) return OrderResult.insufficientAvailableShares;
+      final mid = market['price_minor'] as int;
+      var low = 0;
+      var high = available < budget ~/ mid ? available : budget ~/ mid;
+      while (low < high) {
+        final quantity = (low + high + 1) ~/ 2;
+        if (calculator
+                .buy(stock: stock, midMinor: mid, quantity: quantity)
+                .totalMinor <=
+            budget) {
+          low = quantity;
+        } else {
+          high = quantity - 1;
+        }
+      }
+      if (low == 0) {
+        return OrderResult.invalidQuantity;
+      }
+      return _placeBuy(txn, stock, low, calculator);
+    });
+  }
+
+  Future<OrderResult> sell(
+    StockDefinition stock,
+    int quantity,
+    FillCalculator calculator,
+  ) async {
+    if (quantity <= 0) return OrderResult.invalidQuantity;
+    final db = await _db;
+    return db.transaction(
+      (txn) => _placeSell(txn, stock, quantity, calculator),
     );
   }
 
-  Future<void> appendLedger({
-    required String ticker,
-    required int quantity,
-    required int priceMinor,
-    required int feesMinor,
-    required OrderSide side,
-  }) async {
+  Future<OrderResult> sellAll(
+    StockDefinition stock,
+    FillCalculator calculator,
+  ) async {
     final db = await _db;
-    await db.insert('stock_ledger', {
-      'ticker': ticker,
+    return db.transaction((txn) async {
+      final row = await _positionRow(txn, stock.ticker);
+      if (row == null) return OrderResult.insufficientShares;
+      return _placeSell(txn, stock, row['quantity'] as int, calculator);
+    });
+  }
+
+  Future<OrderResult> _placeBuy(
+    Transaction txn,
+    StockDefinition stock,
+    int quantity,
+    FillCalculator calculator,
+  ) async {
+    final market = await _marketRow(txn, stock.ticker);
+    final available = market['available_shares'] as int;
+    final fill = calculator.buy(
+      stock: stock,
+      midMinor: market['price_minor'] as int,
+      quantity: quantity,
+    );
+    final cash = await _accountBalance(txn, DatabaseConstants.accountStocks);
+    if (cash < fill.totalMinor) return OrderResult.insufficientFunds;
+    if (quantity > available) {
+      return OrderResult.insufficientAvailableShares;
+    }
+    final debit = await txn.rawUpdate(
+      'UPDATE bank_accounts SET balance_minor = balance_minor - ? WHERE id = ? AND balance_minor >= ?',
+      [fill.totalMinor, DatabaseConstants.accountStocks, fill.totalMinor],
+    );
+    if (debit != 1) return OrderResult.insufficientFunds;
+
+    final position = await _positionRow(txn, stock.ticker);
+    final previousQuantity = position?['quantity'] as int? ?? 0;
+    final previousAverage = position?['average_cost_minor'] as int? ?? 0;
+    final totalQuantity = previousQuantity + quantity;
+    final averageCost =
+        (previousAverage * previousQuantity + fill.totalMinor) ~/ totalQuantity;
+    if (position == null) {
+      await txn.insert('stock_positions', {
+        'ticker': stock.ticker,
+        'quantity': totalQuantity,
+        'average_cost_minor': averageCost,
+      });
+    } else {
+      await txn.update(
+        'stock_positions',
+        {'quantity': totalQuantity, 'average_cost_minor': averageCost},
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+    }
+    final updatedMarket = await txn.rawUpdate(
+      'UPDATE market_state SET available_shares = available_shares - ? WHERE ticker = ? AND available_shares >= ?',
+      [quantity, stock.ticker, quantity],
+    );
+    if (updatedMarket != 1) {
+      throw StateError('Le flottant a changé pendant la transaction d’achat.');
+    }
+    await _appendLedger(txn, stock, quantity, fill, OrderSide.buy);
+    return OrderResult.filled;
+  }
+
+  Future<OrderResult> _placeSell(
+    Transaction txn,
+    StockDefinition stock,
+    int quantity,
+    FillCalculator calculator,
+  ) async {
+    final position = await _positionRow(txn, stock.ticker);
+    if (position == null || (position['quantity'] as int) < quantity) {
+      return OrderResult.insufficientShares;
+    }
+    final market = await _marketRow(txn, stock.ticker);
+    final fill = calculator.sell(
+      stock: stock,
+      midMinor: market['price_minor'] as int,
+      quantity: quantity,
+    );
+    final netMinor = fill.grossMinor - fill.feesMinor;
+    final credit = await txn.rawUpdate(
+      'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
+      [netMinor, DatabaseConstants.accountStocks],
+    );
+    if (credit != 1) {
+      throw StateError('Le Compte Titres est introuvable pendant la vente.');
+    }
+    final remaining = (position['quantity'] as int) - quantity;
+    if (remaining == 0) {
+      await txn.delete(
+        'stock_positions',
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+    } else {
+      await txn.update(
+        'stock_positions',
+        {'quantity': remaining},
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+    }
+    final updatedMarket = await txn.rawUpdate(
+      'UPDATE market_state SET available_shares = available_shares + ? WHERE ticker = ? AND available_shares + ? <= float_shares',
+      [quantity, stock.ticker, quantity],
+    );
+    if (updatedMarket != 1) {
+      throw StateError('Le flottant a changé pendant la transaction de vente.');
+    }
+    await _appendLedger(txn, stock, quantity, fill, OrderSide.sell);
+    return OrderResult.filled;
+  }
+
+  Future<void> _appendLedger(
+    Transaction txn,
+    StockDefinition stock,
+    int quantity,
+    FillResult fill,
+    OrderSide side,
+  ) async {
+    await txn.insert('stock_ledger', {
+      'ticker': stock.ticker,
       'quantity': quantity,
-      'price_minor': priceMinor,
-      'fees_minor': feesMinor,
+      'price_minor': fill.unitMinor,
+      'fees_minor': fill.feesMinor,
       'side': side.name,
       'created_at': DateTime.now().millisecondsSinceEpoch,
     });
   }
+
+  Future<Map<String, Object?>> _marketRow(
+    Transaction txn,
+    String ticker,
+  ) async {
+    final rows = await txn.query(
+      'market_state',
+      where: 'ticker = ?',
+      whereArgs: [ticker],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('Action absente du marché : $ticker');
+    return Map<String, Object?>.from(rows.single);
+  }
+
+  Future<int> _accountBalance(Transaction txn, String accountId) async {
+    final rows = await txn.query(
+      'bank_accounts',
+      columns: const ['balance_minor'],
+      where: 'id = ?',
+      whereArgs: [accountId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('Compte bancaire introuvable : $accountId');
+    }
+    return rows.single['balance_minor'] as int;
+  }
+
+  Future<Map<String, Object?>?> _positionRow(
+    Transaction txn,
+    String ticker,
+  ) async {
+    final rows = await txn.query(
+      'stock_positions',
+      where: 'ticker = ?',
+      whereArgs: [ticker],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.single);
+  }
+
+  Future<void> _seedHistory(
+    Transaction txn, {
+    required StockDefinition stock,
+    required int worldSeed,
+    required StockMarketConfig config,
+  }) async {
+    final periods = <({String name, int count, int ticks})>[
+      (name: '5m', count: config.retention5m, ticks: 6),
+      (name: '1h', count: config.retention1h, ticks: 72),
+      (name: '1d', count: config.initialHistoryDays, ticks: 1728),
+    ];
+    for (final period in periods) {
+      final existing = await txn.query(
+        'stock_candles',
+        columns: const ['bucket_start_tick'],
+        where: 'ticker = ? AND timeframe = ?',
+        whereArgs: [stock.ticker, period.name],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) continue;
+
+      final rows = <Map<String, Object?>>[];
+      var previousClose = stock.initialPriceMinor;
+      final pipeline = PricePipeline(config: config);
+      final prices = <int>[previousClose];
+      for (var index = 0; index < period.count; index++) {
+        final bucketStart = 1 - (period.count - index) * period.ticks;
+        final tick = bucketStart + period.ticks - 1;
+        final close = pipeline.nextPrice(
+          stock: stock,
+          currentPriceMinor: previousClose,
+          tick: tick,
+          seed: worldSeed,
+          regime: _regimeAt(worldSeed, tick, config),
+        );
+        prices.add(close);
+        final candle = _makeCandle(
+          stock: stock,
+          ticker: period.name,
+          tick: tick,
+          bucketStart: bucketStart,
+          openMinor: previousClose,
+          closeMinor: close,
+          worldSeed: worldSeed,
+        );
+        rows.add(candle);
+        previousClose = close;
+      }
+      final divisor = prices.last;
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert('stock_candles', {
+          ...row,
+          'open_minor':
+              (row['open_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+          'high_minor':
+              (row['high_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+          'low_minor':
+              (row['low_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+          'close_minor':
+              (row['close_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+        });
+      }
+      await batch.commit(noResult: true);
+    }
+  }
+
+  Map<String, Object?> _makeCandle({
+    required StockDefinition stock,
+    required String ticker,
+    required int tick,
+    required int bucketStart,
+    required int openMinor,
+    required int closeMinor,
+    required int worldSeed,
+  }) {
+    const random = DeterministicRandom();
+    final wickBps =
+        1 +
+        random.next(
+              seed: worldSeed,
+              ticker: '${stock.ticker}:$ticker:wick',
+              tick: tick,
+            ) %
+            30;
+    final top = openMinor > closeMinor ? openMinor : closeMinor;
+    final bottom = openMinor < closeMinor ? openMinor : closeMinor;
+    final volume =
+        stock.floatShares *
+        (1 +
+            random.next(
+                  seed: worldSeed,
+                  ticker: '${stock.ticker}:$ticker:volume',
+                  tick: tick,
+                ) %
+                10) ~/
+        100000;
+    return {
+      'ticker': stock.ticker,
+      'timeframe': ticker,
+      'bucket_start_tick': bucketStart,
+      'open_minor': openMinor,
+      'high_minor': top + top * wickBps ~/ 10000,
+      'low_minor': (bottom - bottom * wickBps ~/ 10000).clamp(1, bottom),
+      'close_minor': closeMinor,
+      'volume': volume < 1 ? 1 : volume,
+    };
+  }
+
+  Future<void> _advanceTicks(
+    Transaction txn, {
+    required List<StockDefinition> catalog,
+    required StockMarketConfig config,
+    required int worldSeed,
+    required int currentTick,
+    required int ticks,
+    required int updatedAt,
+  }) async {
+    final statesRows = await txn.query('market_state');
+    final states = {
+      for (final row in statesRows)
+        row['ticker'] as String: _MarketState(
+          priceMinor: row['price_minor'] as int,
+          availableShares: row['available_shares'] as int,
+          floatShares: row['float_shares'] as int,
+        ),
+    };
+    final positionRows = await txn.query('stock_positions');
+    final positions = {
+      for (final row in positionRows)
+        row['ticker'] as String: row['quantity'] as int,
+    };
+    final entitlementRows = await txn.query('stock_dividend_entitlements');
+    final entitlements = {
+      for (final row in entitlementRows)
+        _entitlementKey(
+          row['ticker'] as String,
+          row['pay_tick'] as int,
+        ): _DividendEntitlement(
+          ticker: row['ticker'] as String,
+          payTick: row['pay_tick'] as int,
+          shares: row['shares'] as int,
+          perShareMinor: row['per_share_minor'] as int,
+        ),
+    };
+    final candles = <String, _CandleState>{};
+    for (final stock in catalog) {
+      for (final resolution in _resolutions) {
+        final rows = await txn.query(
+          'stock_candles',
+          where: 'ticker = ? AND timeframe = ?',
+          whereArgs: [stock.ticker, resolution.name],
+          orderBy: 'bucket_start_tick DESC',
+          limit: 1,
+        );
+        if (rows.isNotEmpty) {
+          final row = rows.single;
+          candles[_candleKey(stock.ticker, resolution.name)] = _CandleState(
+            bucketStartTick: row['bucket_start_tick'] as int,
+            openMinor: row['open_minor'] as int,
+            highMinor: row['high_minor'] as int,
+            lowMinor: row['low_minor'] as int,
+            closeMinor: row['close_minor'] as int,
+            volume: row['volume'] as int,
+          );
+        }
+      }
+    }
+
+    const random = DeterministicRandom();
+    final pipeline = PricePipeline(config: config);
+    for (var offset = 1; offset <= ticks; offset++) {
+      final tick = currentTick + offset;
+      final batch = txn.batch();
+      var dividendTotal = 0;
+      for (final stock in catalog) {
+        final state = states[stock.ticker];
+        if (state == null) {
+          throw StateError('État de marché absent : ${stock.ticker}');
+        }
+        final oldPrice = state.priceMinor;
+        var newPrice = pipeline.nextPrice(
+          stock: stock,
+          currentPriceMinor: oldPrice,
+          tick: tick,
+          seed: worldSeed,
+          regime: _regimeAt(worldSeed, tick, config),
+        );
+        if (tick % 180 == 179 && stock.dividendYieldBps > 0) {
+          final perShareMinor = newPrice * stock.dividendYieldBps ~/ 40000;
+          if (perShareMinor > 0) {
+            final shares = positions[stock.ticker] ?? 0;
+            if (shares > 0) {
+              final entitlement = _DividendEntitlement(
+                ticker: stock.ticker,
+                payTick: tick + 1,
+                shares: shares,
+                perShareMinor: perShareMinor,
+              );
+              entitlements[_entitlementKey(stock.ticker, tick + 1)] =
+                  entitlement;
+              batch.insert('stock_dividend_entitlements', {
+                'ticker': stock.ticker,
+                'pay_tick': tick + 1,
+                'shares': shares,
+                'per_share_minor': perShareMinor,
+              });
+            }
+          }
+        }
+        final dueEntitlement = tick % 180 == 0
+            ? entitlements[_entitlementKey(stock.ticker, tick)]
+            : null;
+        if (tick % 180 == 0) {
+          final key = _entitlementKey(stock.ticker, tick);
+          final entitlement = entitlements.remove(key);
+          if (entitlement != null) {
+            final amountMinor = entitlement.shares * entitlement.perShareMinor;
+            dividendTotal += amountMinor;
+            batch.insert('stock_dividend_ledger', {
+              'ticker': stock.ticker,
+              'amount_minor': amountMinor,
+              'created_at': updatedAt,
+              'tick': tick,
+            });
+            batch.delete(
+              'stock_dividend_entitlements',
+              where: 'ticker = ? AND pay_tick = ?',
+              whereArgs: [stock.ticker, tick],
+            );
+          }
+        }
+        if (tick % 180 == 0 && stock.dividendYieldBps > 0) {
+          final exDividendMinor =
+              dueEntitlement?.perShareMinor ??
+              oldPrice * stock.dividendYieldBps ~/ 40000;
+          if (exDividendMinor > 0) {
+            newPrice = (newPrice - exDividendMinor).clamp(1, newPrice);
+          }
+        }
+        state.priceMinor = newPrice;
+        batch.update(
+          'market_state',
+          {
+            'price_minor': newPrice,
+            'tick': tick,
+            'seed': worldSeed,
+            'updated_at': updatedAt,
+          },
+          where: 'ticker = ?',
+          whereArgs: [stock.ticker],
+        );
+        for (final resolution in _resolutions) {
+          _updateCandle(
+            batch: batch,
+            candles: candles,
+            stock: stock,
+            resolution: resolution,
+            tick: tick,
+            openPrice: oldPrice,
+            closePrice: newPrice,
+            worldSeed: worldSeed,
+            random: random,
+          );
+        }
+      }
+      if (dividendTotal > 0) {
+        batch.rawUpdate(
+          'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
+          [dividendTotal, DatabaseConstants.accountStocks],
+        );
+      }
+      await batch.commit(noResult: true);
+    }
+
+    final newCurrentTick = currentTick + ticks;
+    await txn.update('game_profile', {
+      'current_tick': newCurrentTick,
+    }, where: 'id = 1');
+    for (final resolution in _resolutions) {
+      final periodTicks = _periodTicks(resolution);
+      final bucketStart = _bucketStart(newCurrentTick, periodTicks);
+      final oldestRetained =
+          bucketStart - (_retention(config, resolution) - 1) * periodTicks;
+      await txn.delete(
+        'stock_candles',
+        where: 'timeframe = ? AND bucket_start_tick < ?',
+        whereArgs: [resolution.name, oldestRetained],
+      );
+    }
+  }
+
+  void _updateCandle({
+    required Batch batch,
+    required Map<String, _CandleState> candles,
+    required StockDefinition stock,
+    required _CandleResolution resolution,
+    required int tick,
+    required int openPrice,
+    required int closePrice,
+    required int worldSeed,
+    required DeterministicRandom random,
+  }) {
+    final key = _candleKey(stock.ticker, resolution.name);
+    final bucketStart = _bucketStart(tick, _periodTicks(resolution));
+    var candle = candles[key];
+    if (candle == null || candle.bucketStartTick != bucketStart) {
+      final wickBps =
+          1 +
+          random.next(
+                seed: worldSeed,
+                ticker: '${stock.ticker}:${resolution.name}:wick',
+                tick: tick,
+              ) %
+              30;
+      final top = openPrice > closePrice ? openPrice : closePrice;
+      final bottom = openPrice < closePrice ? openPrice : closePrice;
+      final volume =
+          stock.floatShares *
+          (1 +
+              random.next(
+                    seed: worldSeed,
+                    ticker: '${stock.ticker}:${resolution.name}:volume',
+                    tick: tick,
+                  ) %
+                  10) ~/
+          100000;
+      candle = _CandleState(
+        bucketStartTick: bucketStart,
+        openMinor: openPrice,
+        highMinor: top + top * wickBps ~/ 10000,
+        lowMinor: (bottom - bottom * wickBps ~/ 10000).clamp(1, bottom),
+        closeMinor: closePrice,
+        volume: volume < 1 ? 1 : volume,
+      );
+      candles[key] = candle;
+      batch.insert('stock_candles', {
+        'ticker': stock.ticker,
+        'timeframe': resolution.name,
+        'bucket_start_tick': bucketStart,
+        'open_minor': candle.openMinor,
+        'high_minor': candle.highMinor,
+        'low_minor': candle.lowMinor,
+        'close_minor': candle.closeMinor,
+        'volume': candle.volume,
+      });
+      return;
+    }
+
+    candle.highMinor = candle.highMinor > closePrice
+        ? candle.highMinor
+        : closePrice;
+    candle.lowMinor = candle.lowMinor < closePrice
+        ? candle.lowMinor
+        : closePrice;
+    candle.closeMinor = closePrice;
+    final volume =
+        stock.floatShares *
+        (1 +
+            random.next(
+                  seed: worldSeed,
+                  ticker: '${stock.ticker}:${resolution.name}:volume',
+                  tick: tick,
+                ) %
+                10) ~/
+        100000;
+    candle.volume += volume < 1 ? 1 : volume;
+    batch.update(
+      'stock_candles',
+      {
+        'high_minor': candle.highMinor,
+        'low_minor': candle.lowMinor,
+        'close_minor': candle.closeMinor,
+        'volume': candle.volume,
+      },
+      where: 'ticker = ? AND timeframe = ? AND bucket_start_tick = ?',
+      whereArgs: [stock.ticker, resolution.name, bucketStart],
+    );
+  }
+
+  static const _resolutions = <_CandleResolution>[
+    _CandleResolution(name: '5m', ticks: 6, retentionKey: '5m'),
+    _CandleResolution(name: '1h', ticks: 72, retentionKey: '1h'),
+    _CandleResolution(name: '1d', ticks: 1728, retentionKey: '1d'),
+  ];
+
+  int _periodTicks(_CandleResolution resolution) => resolution.ticks;
+
+  int _retention(StockMarketConfig config, _CandleResolution resolution) =>
+      switch (resolution.retentionKey) {
+        '5m' => config.retention5m,
+        '1h' => config.retention1h,
+        _ => config.retention1d,
+      };
+
+  int _resolutionLimit(CandleResolution resolution) => switch (resolution) {
+    CandleResolution.fiveMinutes => 288,
+    CandleResolution.hourly => 720,
+    CandleResolution.daily => 730,
+  };
+
+  String _resolutionName(CandleResolution resolution) => switch (resolution) {
+    CandleResolution.fiveMinutes => '5m',
+    CandleResolution.hourly => '1h',
+    CandleResolution.daily => '1d',
+  };
+
+  int _bucketStart(int tick, int periodTicks) {
+    if (tick <= 0) return 1 - periodTicks;
+    return ((tick - 1) ~/ periodTicks) * periodTicks + 1;
+  }
+
+  MacroRegime _regimeAt(int worldSeed, int tick, StockMarketConfig config) {
+    var epoch = tick ~/ config.macroRegimeTicks;
+    if (tick < 0 && tick % config.macroRegimeTicks != 0) epoch--;
+    const regimes = [
+      MacroRegime.recession,
+      MacroRegime.stable,
+      MacroRegime.expansion,
+      MacroRegime.inflation,
+    ];
+    final index =
+        const DeterministicRandom().next(
+          seed: worldSeed,
+          ticker: 'macro-regime',
+          tick: epoch,
+        ) %
+        regimes.length;
+    return regimes[index];
+  }
+
+  String _candleKey(String ticker, String resolution) => '$ticker|$resolution';
+
+  String _entitlementKey(String ticker, int payTick) => '$ticker|$payTick';
+}
+
+class AccountTransferDao {
+  AccountTransferDao({Future<Database> Function()? databaseProvider})
+    : _databaseProvider = databaseProvider ?? (() => AppDatabase.instance);
+
+  final Future<Database> Function() _databaseProvider;
+
+  Future<bool> transfer({
+    required String fromAccountId,
+    required String toAccountId,
+    required int amountMinor,
+    required String kind,
+  }) async {
+    if (amountMinor < 100 ||
+        fromAccountId == toAccountId ||
+        !const {'deposit', 'withdraw', 'send', 'receive'}.contains(kind)) {
+      return false;
+    }
+    final db = await _databaseProvider();
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'bank_accounts',
+        columns: const ['id', 'balance_minor'],
+        where: 'id IN (?, ?)',
+        whereArgs: [fromAccountId, toAccountId],
+      );
+      if (rows.length != 2) return false;
+      final balances = {
+        for (final row in rows)
+          row['id'] as String: row['balance_minor'] as int,
+      };
+      final available = balances[fromAccountId];
+      if (available == null || available < amountMinor) return false;
+
+      final debited = await txn.rawUpdate(
+        'UPDATE bank_accounts SET balance_minor = balance_minor - ? WHERE id = ? AND balance_minor >= ?',
+        [amountMinor, fromAccountId, amountMinor],
+      );
+      if (debited != 1) return false;
+      final credited = await txn.rawUpdate(
+        'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
+        [amountMinor, toAccountId],
+      );
+      if (credited != 1) {
+        throw StateError(
+          'Le compte destinataire a disparu pendant le virement.',
+        );
+      }
+      await txn.insert('bank_transfers', {
+        'from_account_id': fromAccountId,
+        'to_account_id': toAccountId,
+        'amount_minor': amountMinor,
+        'kind': kind,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      return true;
+    });
+  }
+}
+
+class _MarketState {
+  _MarketState({
+    required this.priceMinor,
+    required this.availableShares,
+    required this.floatShares,
+  });
+
+  int priceMinor;
+  int availableShares;
+  final int floatShares;
+}
+
+class _CandleState {
+  _CandleState({
+    required this.bucketStartTick,
+    required this.openMinor,
+    required this.highMinor,
+    required this.lowMinor,
+    required this.closeMinor,
+    required this.volume,
+  });
+
+  final int bucketStartTick;
+  final int openMinor;
+  int highMinor;
+  int lowMinor;
+  int closeMinor;
+  int volume;
+}
+
+class _DividendEntitlement {
+  const _DividendEntitlement({
+    required this.ticker,
+    required this.payTick,
+    required this.shares,
+    required this.perShareMinor,
+  });
+
+  final String ticker;
+  final int payTick;
+  final int shares;
+  final int perShareMinor;
+}
+
+class _CandleResolution {
+  const _CandleResolution({
+    required this.name,
+    required this.ticks,
+    required this.retentionKey,
+  });
+
+  final String name;
+  final int ticks;
+  final String retentionKey;
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../application/stocks_providers.dart';
 import '../../catalog/stock_definition.dart';
@@ -40,8 +41,6 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
     return quantity != null && quantity > 0 ? quantity : null;
   }
 
-  int? get _amountMinor => _parseAmountMinor(_amountController.text);
-
   Future<void> _submit() async {
     final quantity = _quantity;
     final amountMinor = _amountMinor;
@@ -64,13 +63,9 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
     await widget.providers.refresh();
     if (!mounted) return;
     Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result == OrderResult.filled ? 'Ordre exécuté' : result.name,
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(_resultMessage(result))));
   }
 
   Future<void> _sellAll() async {
@@ -78,13 +73,9 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
     await widget.providers.refresh();
     if (!mounted) return;
     Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result == OrderResult.filled ? 'Ordre exécuté' : result.name,
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(_resultMessage(result))));
   }
 
   @override
@@ -112,7 +103,9 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
             midMinor: quote.priceMinor,
             quantity: estimatedQuantity,
           );
-    final estimatedMinor = isBuy
+    final estimatedMinor = estimatedQuantity <= 0
+        ? 0
+        : isBuy
         ? estimatedFill.totalMinor
         : (estimatedFill.grossMinor - estimatedFill.feesMinor)
               .clamp(0, 1 << 62)
@@ -143,7 +136,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(_formatLira(quote.priceMinor)),
+              Text(formatLira(quote.priceMinor)),
               if (isBuy) ...[
                 const SizedBox(height: 12),
                 SegmentedButton<bool>(
@@ -167,7 +160,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                   ),
                   decoration: const InputDecoration(
                     labelText: 'Montant total',
-                    suffixText: '₤',
+                    suffixText: 'Lira',
                   ),
                 )
               else
@@ -200,7 +193,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                       : null,
                   child: Text(
                     _byAmount && isBuy
-                        ? 'MAX · ${_formatLira(cashMinor)}'
+                        ? 'MAX · ${formatLira(cashMinor)}'
                         : 'MAX · $maximumQuantity parts',
                   ),
                 ),
@@ -232,7 +225,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                       ),
                     ),
                     Text(
-                      _formatLira(estimatedMinor),
+                      formatLira(estimatedMinor),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 16,
@@ -286,6 +279,9 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
     if (budgetMinor <= 0 || quote.priceMinor <= 0) return 0;
     var low = 0;
     var high = budgetMinor ~/ quote.priceMinor;
+    if (widget.side == OrderSide.buy) {
+      high = high < quote.availableShares ? high : quote.availableShares;
+    }
     final calculator = FillCalculator();
     while (low < high) {
       final quantity = (low + high + 1) ~/ 2;
@@ -305,32 +301,21 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
     return low;
   }
 
-  int? _parseAmountMinor(String input) {
-    final normalized = input.trim().replaceAll(' ', '').replaceAll(',', '.');
-    if (!RegExp(r'^\d+(?:\.\d{0,2})?$').hasMatch(normalized)) return null;
-    final parts = normalized.split('.');
-    final whole = int.tryParse(parts.first);
-    final fraction = parts.length == 1
-        ? 0
-        : int.tryParse(parts[1].padRight(2, '0'));
-    if (whole == null || fraction == null) return null;
-    return whole * 100 + fraction;
-  }
-
   String _formatInputMinor(int minor) {
     final whole = minor ~/ 100;
     final fraction = (minor % 100).toString().padLeft(2, '0');
     return '$whole.$fraction';
   }
 
-  String _formatLira(int minor) {
-    final absolute = minor.abs();
-    final whole = absolute ~/ 100;
-    final fraction = (absolute % 100).toString().padLeft(2, '0');
-    final grouped = whole.toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (_) => ' ',
-    );
-    return '${minor < 0 ? '−' : ''}$grouped,$fraction ₤';
-  }
+  int? get _amountMinor => parseLiraToMinor(_amountController.text);
+
+  String _resultMessage(OrderResult result) => switch (result) {
+    OrderResult.filled => 'Ordre exécuté.',
+    OrderResult.insufficientFunds => 'Solde insuffisant sur le Compte Titres.',
+    OrderResult.insufficientShares => 'Quantité détenue insuffisante.',
+    OrderResult.insufficientAvailableShares =>
+      'Le flottant disponible ne permet pas cet achat.',
+    OrderResult.invalidQuantity =>
+      'Saisissez une quantité ou un montant valide.',
+  };
 }

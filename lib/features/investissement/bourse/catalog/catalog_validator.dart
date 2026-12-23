@@ -16,7 +16,9 @@ class CatalogValidator {
         throw FormatException('Duplicate ticker: ${stock.ticker}');
       }
       if (stock.initialPriceMinor < 1 ||
-          stock.shares < 1 ||
+          stock.totalShares < 1 ||
+          stock.floatShares < 1 ||
+          stock.floatShares > stock.totalShares ||
           stock.dividendYieldBps < 0 ||
           stock.betaBps < 1) {
         throw FormatException('Invalid bounds for ${stock.ticker}');

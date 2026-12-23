@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/widgets/mobile_page_frame.dart';
 import '../../application/stocks_providers.dart';
@@ -92,7 +93,10 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
             ),
             Stack(
               children: [
-                PriceCandleChart(
+                _HistoricalChart(
+                  providers: widget.providers,
+                  ticker: stock.ticker,
+                  period: _period,
                   priceMinor: quote.priceMinor,
                   seed: '${stock.ticker}-$_period',
                   positive: positive,
@@ -101,12 +105,12 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                 Positioned(
                   left: 18,
                   top: 12,
-                  child: _RangeLabel(label: 'MAX', value: _formatLira(high)),
+                  child: _RangeLabel(label: 'MAX', value: formatLira(high)),
                 ),
                 Positioned(
                   left: 18,
                   bottom: 12,
-                  child: _RangeLabel(label: 'MIN', value: _formatLira(low)),
+                  child: _RangeLabel(label: 'MIN', value: formatLira(low)),
                 ),
               ],
             ),
@@ -162,7 +166,7 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                     child: Column(
                       children: [
                         Text(
-                          _formatLira(quote.priceMinor),
+                          formatLira(quote.priceMinor),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 36,
@@ -171,7 +175,7 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${positive ? '↑' : '↓'} ${_formatLira(changeMinor.abs())} (${(quote.change24hBps.abs() / 100).toStringAsFixed(2)}%)  Dernière clôture',
+                          '${positive ? '↑' : '↓'} ${formatLira(changeMinor.abs())} (${formatPercent(quote.change24hBps.abs())})  Dernière clôture',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: color, fontSize: 14),
                         ),
@@ -184,9 +188,12 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                     rows: [
                       (
                         'Capitalisation',
-                        _formatLira(stock.shares * quote.priceMinor),
+                        formatLira(stock.totalShares * quote.priceMinor),
                       ),
-                      ('Actions disponibles', _formatCount(stock.shares)),
+                      (
+                        'Actions disponibles',
+                        _formatCount(quote.availableShares),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -195,15 +202,14 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                       Expanded(
                         child: _MetricCard(
                           label: 'Rendement du dividende (période)',
-                          value:
-                              '${(stock.dividendYieldBps / 100).toStringAsFixed(2)}%',
+                          value: formatPercent(stock.dividendYieldBps),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: _MetricCard(
                           label: 'Cours de l’action',
-                          value: _formatLira(quote.priceMinor),
+                          value: formatLira(quote.priceMinor),
                         ),
                       ),
                     ],
@@ -369,7 +375,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
     final stock = position.stock;
     final gainMinor = position.unrealizedGainMinor(quote.priceMinor);
     final costMinor = position.quantity * position.averageCostMinor;
-    final gainPercent = costMinor == 0 ? 0.0 : gainMinor * 100 / costMinor;
+    final gainPercentBps = costMinor == 0 ? 0 : gainMinor * 10000 ~/ costMinor;
     final changeMinor = quote.priceMinor * quote.change24hBps ~/ 10000;
     final dayRange = (quote.priceMinor * stock.betaBps.abs() ~/ 10000).clamp(
       1,
@@ -410,7 +416,10 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
             ),
             Stack(
               children: [
-                PriceCandleChart(
+                _HistoricalChart(
+                  providers: widget.providers,
+                  ticker: stock.ticker,
+                  period: _period,
                   priceMinor: quote.priceMinor,
                   seed: '${stock.ticker}-$_period',
                   positive: quote.change24hBps >= 0,
@@ -421,7 +430,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                   top: 12,
                   child: _RangeLabel(
                     label: 'MAX',
-                    value: _formatLira(quote.priceMinor + dayRange),
+                    value: formatLira(quote.priceMinor + dayRange),
                   ),
                 ),
                 Positioned(
@@ -429,7 +438,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                   bottom: 12,
                   child: _RangeLabel(
                     label: 'MIN',
-                    value: _formatLira(quote.priceMinor - dayRange),
+                    value: formatLira(quote.priceMinor - dayRange),
                   ),
                 ),
               ],
@@ -486,7 +495,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                     child: Column(
                       children: [
                         Text(
-                          _formatLira(quote.priceMinor),
+                          formatLira(quote.priceMinor),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 36,
@@ -495,7 +504,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${quote.change24hBps >= 0 ? '↑' : '↓'} ${_formatLira(changeMinor.abs())} (${(quote.change24hBps.abs() / 100).toStringAsFixed(2)}%)  Dernière clôture',
+                          '${quote.change24hBps >= 0 ? '↑' : '↓'} ${formatLira(changeMinor.abs())} (${formatPercent(quote.change24hBps.abs())})  Dernière clôture',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: quote.change24hBps >= 0
@@ -511,10 +520,10 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                   _InfoCard(
                     title: 'Détail',
                     rows: [
-                      ('Coût total', _formatLira(costMinor)),
+                      ('Coût total', formatLira(costMinor)),
                       (
                         'Plus-value',
-                        '${gainMinor >= 0 ? '+' : '−'}${_formatLira(gainMinor.abs())} (${gainPercent.toStringAsFixed(2)}%)',
+                        '${gainMinor >= 0 ? '+' : '−'}${formatLira(gainMinor.abs())} (${formatPercent(gainPercentBps)})',
                       ),
                     ],
                   ),
@@ -528,11 +537,19 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                       ),
                       (
                         'Part de l’entreprise',
-                        stock.shares == 0
+                        stock.totalShares == 0
                             ? '0,00%'
-                            : '${(position.quantity * 100 / stock.shares).toStringAsFixed(4)}%',
+                            : formatPercent(
+                                position.quantity *
+                                    1000000 ~/
+                                    stock.totalShares,
+                                decimalPlaces: 4,
+                              ),
                       ),
-                      ('Nombre total d’actions', _formatCount(stock.shares)),
+                      (
+                        'Nombre total d’actions',
+                        _formatCount(stock.totalShares),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -541,60 +558,34 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                       Expanded(
                         child: _MetricCard(
                           label: 'Rendement du dividende (période)',
-                          value:
-                              '${(stock.dividendYieldBps / 100).toStringAsFixed(2)}%',
+                          value: formatPercent(stock.dividendYieldBps),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: _MetricCard(
                           label: 'Cours de l’action',
-                          value: _formatLira(quote.priceMinor),
+                          value: formatLira(quote.priceMinor),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.negative,
-                            foregroundColor: Colors.black,
-                            minimumSize: const Size.fromHeight(52),
-                          ),
-                          onPressed: () => _openPositionOrder(
-                            context,
-                            position,
-                            OrderSide.sell,
-                          ),
-                          child: const Text(
-                            'Vendre',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.gold,
-                            foregroundColor: Colors.black,
-                            minimumSize: const Size.fromHeight(52),
-                          ),
-                          onPressed: () => _openPositionOrder(
-                            context,
-                            position,
-                            OrderSide.buy,
-                          ),
-                          child: const Text(
-                            'Acheter',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                    ],
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.negative,
+                      foregroundColor: Colors.black,
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    onPressed: () => _openPositionOrder(
+                      context,
+                      position,
+                      OrderSide.sell,
+                    ),
+                    child: const Text(
+                      'Vendre',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ],
               ),
@@ -671,6 +662,93 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
   }
 }
 
+class _HistoricalChart extends StatefulWidget {
+  const _HistoricalChart({
+    required this.providers,
+    required this.ticker,
+    required this.period,
+    required this.priceMinor,
+    required this.seed,
+    required this.positive,
+    required this.height,
+  });
+
+  final StocksProviders providers;
+  final String ticker;
+  final String period;
+  final int priceMinor;
+  final String seed;
+  final bool positive;
+  final double height;
+
+  @override
+  State<_HistoricalChart> createState() => _HistoricalChartState();
+}
+
+class _HistoricalChartState extends State<_HistoricalChart> {
+  late Future<List<StockCandle>> _candles;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCandles();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HistoricalChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ticker != widget.ticker ||
+        oldWidget.period != widget.period) {
+      _loadCandles();
+    }
+  }
+
+  void _loadCandles() {
+    final resolution = switch (widget.period) {
+      '1J' => CandleResolution.fiveMinutes,
+      '1S' => CandleResolution.hourly,
+      _ => CandleResolution.daily,
+    };
+    _candles = widget.providers.api.getCandles(widget.ticker, resolution);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<StockCandle>>(
+    future: _candles,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return SizedBox(
+          height: widget.height,
+          child: Center(
+            child: Text(
+              'Impossible de charger l’historique : ${snapshot.error}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
+        );
+      }
+      if (!snapshot.hasData) {
+        return SizedBox(
+          height: widget.height,
+          child: const Center(child: CircularProgressIndicator()),
+        );
+      }
+      final candles = snapshot.data!;
+      final visibleCandles = candles.length > 130
+          ? candles.sublist(candles.length - 130)
+          : candles;
+      return PriceCandleChart(
+        priceMinor: widget.priceMinor,
+        seed: widget.seed,
+        positive: widget.positive,
+        height: widget.height,
+        candles: visibleCandles,
+      );
+    },
+  );
+}
+
 class _StockIntro extends StatelessWidget {
   const _StockIntro({
     required this.stock,
@@ -734,7 +812,7 @@ class _StockIntro extends StatelessWidget {
             style: TextStyle(color: AppColors.muted, fontSize: 10),
           ),
           Text(
-            _formatLira(previousCloseMinor),
+            formatLira(previousCloseMinor),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 13,
@@ -868,17 +946,6 @@ class _MetricCard extends StatelessWidget {
       ],
     ),
   );
-}
-
-String _formatLira(int minor) {
-  final absolute = minor.abs();
-  final whole = absolute ~/ 100;
-  final fraction = (absolute % 100).toString().padLeft(2, '0');
-  final grouped = whole.toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (_) => ' ',
-  );
-  return '${minor < 0 ? '−' : ''}$grouped,$fraction ₤';
 }
 
 String _formatCount(int value) => value.toString().replaceAllMapped(

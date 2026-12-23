@@ -31,7 +31,10 @@ class StockMarketScreen extends StatelessWidget {
         );
         break;
       case 'Volatilité':
-        quotes.sort((a, b) => b.stock.betaBps.compareTo(a.stock.betaBps));
+        quotes.sort(
+          (a, b) =>
+              b.stock.volatility.index.compareTo(a.stock.volatility.index),
+        );
         break;
       case 'Secteur':
         quotes.sort((a, b) => a.stock.sector.compareTo(b.stock.sector));

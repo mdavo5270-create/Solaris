@@ -2,18 +2,47 @@ import '../catalog/stock_definition.dart';
 
 enum OrderSide { buy, sell }
 
-enum OrderResult { filled, insufficientFunds, insufficientShares, invalidQuantity }
+enum OrderResult {
+  filled,
+  insufficientFunds,
+  insufficientShares,
+  insufficientAvailableShares,
+  invalidQuantity,
+}
+
+enum CandleResolution { fiveMinutes, hourly, daily }
+
+class StockCandle {
+  const StockCandle({
+    required this.bucketStartTick,
+    required this.openMinor,
+    required this.highMinor,
+    required this.lowMinor,
+    required this.closeMinor,
+    required this.volume,
+  });
+
+  final int bucketStartTick;
+  final int openMinor;
+  final int highMinor;
+  final int lowMinor;
+  final int closeMinor;
+  final int volume;
+}
 
 class StockQuote {
   const StockQuote({
     required this.stock,
     required this.priceMinor,
     required this.change24hBps,
-  });
+    int? availableShares,
+  }) : _availableShares = availableShares;
 
   final StockDefinition stock;
   final int priceMinor;
   final int change24hBps;
+  final int? _availableShares;
+  int get availableShares => _availableShares ?? stock.floatShares;
 }
 
 class StockPosition {
@@ -39,6 +68,11 @@ abstract class StocksApi {
   Future<bool> withdrawFromStocks(int amountMinor);
   Future<List<StockQuote>> getQuotes();
   Future<List<StockPosition>> getPositions();
+  Future<List<StockCandle>> getCandles(
+    String ticker,
+    CandleResolution resolution,
+  );
+  Future<int> advanceMarket();
   Future<OrderResult> buy(StockDefinition stock, int quantity);
   Future<OrderResult> buyForAmount(StockDefinition stock, int amountMinor);
   Future<OrderResult> sell(StockDefinition stock, int quantity);

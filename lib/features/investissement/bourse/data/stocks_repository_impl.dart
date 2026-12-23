@@ -1,70 +1,78 @@
 import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../contracts/stocks_repository.dart';
+import '../rules/execution/fill_calculator.dart';
+import '../rules/pricing/stock_market_config.dart';
 import 'stocks_dao.dart';
 
 class StocksRepositoryImpl implements StocksRepository {
   StocksRepositoryImpl({
     required this.catalog,
+    required this.config,
     StocksDao? dao,
   }) : dao = dao ?? StocksDao();
 
   final StocksDao dao;
   final List<StockDefinition> catalog;
+  final StockMarketConfig config;
 
   @override
-  Future<List<StockDefinition>> getCatalog() async => catalog;
+  Future<void> initializeMarket(StockMarketConfig config) =>
+      dao.initializeMarket(catalog, config);
 
   @override
-  Future<int> getCashMinor(String accountId) =>
-      dao.getCashMinor(accountId);
+  Future<int> catchUp(StockMarketConfig config, DateTime now) =>
+      dao.catchUp(catalog, config, now);
+
+  @override
+  Future<int> advanceMarket(DateTime now) => dao.catchUp(catalog, config, now);
+
+  @override
+  Future<int> getCashMinor(String accountId) => dao.getCashMinor(accountId);
 
   @override
   Future<bool> transfer(
     String fromAccountId,
     String toAccountId,
     int amountMinor,
-  ) =>
-      dao.transfer(fromAccountId, toAccountId, amountMinor);
+  ) => dao.transfer(fromAccountId, toAccountId, amountMinor);
 
   @override
-  Future<bool> debitAccount(String accountId, int amountMinor) =>
-      dao.debitAccount(accountId, amountMinor);
+  Future<Map<String, Object?>> getAccount(String id) => dao.getAccount(id);
 
   @override
-  Future<void> creditAccount(String accountId, int amountMinor) =>
-      dao.creditAccount(accountId, amountMinor);
+  Future<int> getCurrentTick() => dao.getCurrentTick();
 
   @override
-  Future<void> appendDividend(String ticker, int amountMinor) =>
-      dao.appendDividend(ticker, amountMinor);
+  Future<int> getDividendTotalMinor(String ticker) =>
+      dao.getDividendTotalMinor(ticker);
 
   @override
-  Future<int> getPriceMinor(String ticker) async {
-    final price = await dao.getPriceMinor(ticker);
-    if (price > 0) return price;
-    final stock = catalog.firstWhere((item) => item.ticker == ticker);
-    await dao.setPriceMinor(ticker, stock.initialPriceMinor);
-    return stock.initialPriceMinor;
-  }
+  Future<OrderResult> buy(
+    StockDefinition stock,
+    int quantity,
+    FillCalculator calculator,
+  ) => dao.buy(stock, quantity, calculator);
 
   @override
-  Future<Map<String, int>> getMarketPrices(
-    List<StockDefinition> catalog,
-  ) =>
-      dao.getMarketPrices(catalog);
+  Future<OrderResult> buyForAmount(
+    StockDefinition stock,
+    int amountMinor,
+    FillCalculator calculator,
+  ) => dao.buyForAmount(stock, amountMinor, calculator);
 
   @override
-  Future<void> setPriceMinor(String ticker, int priceMinor) =>
-      dao.setPriceMinor(ticker, priceMinor);
+  Future<OrderResult> sell(
+    StockDefinition stock,
+    int quantity,
+    FillCalculator calculator,
+  ) => dao.sell(stock, quantity, calculator);
 
   @override
-  Future<void> setMarketPrices(Map<String, int> prices) =>
-      dao.setMarketPrices(prices);
-
-  @override
-  Future<void> creditAndAppendDividends(List<DividendCredit> amounts) =>
-      dao.creditAndAppendDividends(amounts);
+  Future<OrderResult> sellAll(
+    StockDefinition stock,
+    FillCalculator calculator,
+  ) => dao.sellAll(stock, calculator);
 
   @override
   Future<StockPosition?> getPosition(String ticker) async {
@@ -79,61 +87,60 @@ class StocksRepositoryImpl implements StocksRepository {
   }
 
   @override
-  Future<void> savePosition(StockPosition position) => dao.savePosition(
-        position.stock.ticker,
-        position.quantity,
-        position.averageCostMinor,
-      );
-
-  @override
-  Future<void> appendLedger({
-    required String ticker,
-    required int quantity,
-    required int priceMinor,
-    required int feesMinor,
-    required OrderSide side,
-  }) =>
-      dao.appendLedger(
-        ticker: ticker,
-        quantity: quantity,
-        priceMinor: priceMinor,
-        feesMinor: feesMinor,
-        side: side,
-      );
+  Future<List<StockDefinition>> getCatalog() async => catalog;
 
   @override
   Future<List<StockQuote>> getQuotes() async {
-    final quotes = <StockQuote>[];
-    final prices = await getMarketPrices(catalog);
-    for (final stock in catalog) {
-      final price = prices[stock.ticker] ?? stock.initialPriceMinor;
-      quotes.add(StockQuote(
-        stock: stock,
-        priceMinor: price,
-        change24hBps: 0,
-      ));
-    }
-    return quotes;
+    final prices = await dao.getMarketPrices(catalog, config);
+    final availableShares = await dao.getAvailableShares();
+    return [
+      for (final stock in catalog)
+        StockQuote(
+          stock: stock,
+          priceMinor: prices[stock.ticker] ?? stock.initialPriceMinor,
+          change24hBps: await _change24hBps(stock),
+          availableShares: availableShares[stock.ticker] ?? 0,
+        ),
+    ];
   }
 
   @override
   Future<List<StockPosition>> getPositions() async {
     final positions = <StockPosition>[];
     final rows = await dao.getPositionRows();
-    final stocksByTicker = {
-      for (final stock in catalog) stock.ticker: stock,
-    };
+    final stocksByTicker = {for (final stock in catalog) stock.ticker: stock};
     for (final row in rows) {
       final stock = stocksByTicker[row['ticker']];
       final quantity = row['quantity'] as int;
       if (stock != null && quantity > 0) {
-        positions.add(StockPosition(
-          stock: stock,
-          quantity: quantity,
-          averageCostMinor: row['average_cost_minor'] as int,
-        ));
+        positions.add(
+          StockPosition(
+            stock: stock,
+            quantity: quantity,
+            averageCostMinor: row['average_cost_minor'] as int,
+          ),
+        );
       }
     }
     return positions;
+  }
+
+  @override
+  Future<List<StockCandle>> getCandles(
+    String ticker,
+    CandleResolution resolution,
+  ) => dao.getCandles(ticker, resolution);
+
+  Future<int> _change24hBps(StockDefinition stock) async {
+    final candles = await dao.getCandles(
+      stock.ticker,
+      CandleResolution.fiveMinutes,
+    );
+    if (candles.isEmpty || candles.first.closeMinor <= 0) return 0;
+    final prices = await dao.getMarketPrices(catalog, config);
+    final current = prices[stock.ticker] ?? stock.initialPriceMinor;
+    return (current - candles.first.closeMinor) *
+        10000 ~/
+        candles.first.closeMinor;
   }
 }

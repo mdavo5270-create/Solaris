@@ -70,11 +70,12 @@ class WalletCardsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       for (final card in PrestigeCard.cards) ...[
-                        _PrestigeCardRow(
-                          card: card,
-                          controller: controller,
-                          balanceMinor: balanceMinor,
-                        ),
+                        if (controller.unlockedCardIds.contains(card.id))
+                          _PrestigeCardRow(
+                            card: card,
+                            controller: controller,
+                            balanceMinor: balanceMinor,
+                          ),
                         const SizedBox(height: 10),
                       ],
                     ]),
@@ -221,8 +222,9 @@ class WalletCardDetailScreen extends StatelessWidget {
                   backgroundColor: walletGold,
                   foregroundColor: Colors.black,
                 ),
-                onPressed: () {
-                  controller.activateCard(card);
+                onPressed: () async {
+                  await controller.activateCard(card);
+                  if (!context.mounted) return;
                   Navigator.of(context).pop();
                 },
                 child: const Text(

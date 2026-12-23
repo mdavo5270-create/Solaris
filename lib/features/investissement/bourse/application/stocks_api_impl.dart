@@ -20,17 +20,17 @@ class StocksApiImpl implements StocksApi {
 
   @override
   Future<bool> depositToStocks(int amountMinor) => repository.transfer(
-        DatabaseConstants.accountChecking,
-        DatabaseConstants.accountStocks,
-        amountMinor,
-      );
+    DatabaseConstants.accountChecking,
+    DatabaseConstants.accountStocks,
+    amountMinor,
+  );
 
   @override
   Future<bool> withdrawFromStocks(int amountMinor) => repository.transfer(
-        DatabaseConstants.accountStocks,
-        DatabaseConstants.accountChecking,
-        amountMinor,
-      );
+    DatabaseConstants.accountStocks,
+    DatabaseConstants.accountChecking,
+    amountMinor,
+  );
 
   @override
   Future<List<StockQuote>> getQuotes() => repository.getQuotes();
@@ -39,14 +39,20 @@ class StocksApiImpl implements StocksApi {
   Future<List<StockPosition>> getPositions() => repository.getPositions();
 
   @override
+  Future<List<StockCandle>> getCandles(
+    String ticker,
+    CandleResolution resolution,
+  ) => repository.getCandles(ticker, resolution);
+
+  @override
+  Future<int> advanceMarket() => repository.advanceMarket(DateTime.now());
+
+  @override
   Future<OrderResult> buy(StockDefinition stock, int quantity) =>
       orderService.buy(stock, quantity);
 
   @override
-  Future<OrderResult> buyForAmount(
-    StockDefinition stock,
-    int amountMinor,
-  ) =>
+  Future<OrderResult> buyForAmount(StockDefinition stock, int amountMinor) =>
       orderService.buyForAmount(stock, amountMinor);
 
   @override

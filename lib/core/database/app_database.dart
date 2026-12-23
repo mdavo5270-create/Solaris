@@ -8,14 +8,18 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart' as ffi_web;
 
 import 'database_constants.dart';
+import 'migrations/database_migration_v1.dart';
+import 'migrations/database_migration_v2.dart';
+import 'seeds/initial_data.dart';
 
 class AppDatabase {
   AppDatabase._();
 
-  static Database? _database;
+  static Future<Database>? _opening;
 
-  static Future<Database> get instance async {
-    if (_database != null) return _database!;
+  static Future<Database> get instance => _opening ??= _open();
+
+  static Future<Database> _open() async {
     late final String path;
     if (kIsWeb) {
       databaseFactory = ffi_web.databaseFactoryFfiWeb;
@@ -29,41 +33,33 @@ class AppDatabase {
       path = p.join(directory.path, 'solaris', 'solaris.db');
       await Directory(p.dirname(path)).create(recursive: true);
     }
-    _database = await openDatabase(
+    final db = await openDatabase(
       path,
       version: DatabaseConstants.dbVersion,
+      onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
-        await db.execute(
-          'CREATE TABLE bank_accounts (id TEXT PRIMARY KEY, balance_minor INTEGER NOT NULL)',
-        );
-        await db.insert('bank_accounts', {
-          'id': DatabaseConstants.accountChecking,
-          'balance_minor': 100000000,
-        });
-        await db.insert('bank_accounts', {
-          'id': DatabaseConstants.accountStocks,
-          'balance_minor': 0,
-        });
-        await db.execute(
-          'CREATE TABLE stock_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, quantity INTEGER NOT NULL, price_minor INTEGER NOT NULL, fees_minor INTEGER NOT NULL, side TEXT NOT NULL, created_at INTEGER NOT NULL)',
-        );
-        await db.execute(
-          'CREATE TABLE stock_dividend_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, amount_minor INTEGER NOT NULL, created_at INTEGER NOT NULL)',
-        );
-        await db.execute(
-          'CREATE TABLE stock_positions (ticker TEXT PRIMARY KEY, quantity INTEGER NOT NULL, average_cost_minor INTEGER NOT NULL)',
-        );
-        await db.execute(
-          'CREATE TABLE market_state (ticker TEXT PRIMARY KEY, price_minor INTEGER NOT NULL, tick INTEGER NOT NULL, seed INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
-        );
-        await db.execute(
-          'CREATE TABLE candles (ticker TEXT NOT NULL, tick INTEGER NOT NULL, open_minor INTEGER NOT NULL, high_minor INTEGER NOT NULL, low_minor INTEGER NOT NULL, close_minor INTEGER NOT NULL, volume INTEGER NOT NULL, PRIMARY KEY (ticker, tick))',
-        );
-        await db.execute(
-          'CREATE INDEX idx_stock_ledger_created_at ON stock_ledger(created_at)',
-        );
+        await _runMigration(db, DatabaseMigrationV1.statements);
+        await _runMigration(db, DatabaseMigrationV2.statements);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 1) {
+          await _runMigration(db, DatabaseMigrationV1.statements);
+        }
+        if (oldVersion < 2) {
+          await _runMigration(db, DatabaseMigrationV2.statements);
+        }
       },
     );
-    return _database!;
+    await InitialData.seedIfNeeded(db);
+    return db;
+  }
+
+  static Future<void> _runMigration(
+    DatabaseExecutor db,
+    List<String> statements,
+  ) async {
+    for (final statement in statements) {
+      await db.execute(statement);
+    }
   }
 }

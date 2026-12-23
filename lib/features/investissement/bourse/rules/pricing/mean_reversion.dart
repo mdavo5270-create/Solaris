@@ -4,10 +4,9 @@ class MeanReversion {
   int apply({
     required int currentMinor,
     required int fairValueMinor,
-    required int betaBps,
+    required int strengthBps,
   }) {
     final distance = fairValueMinor - currentMinor;
-    final strength = betaBps >= 150 ? 28 : 18;
-    return currentMinor + (distance * strength ~/ 100);
+    return currentMinor + (distance * strengthBps ~/ 10000);
   }
 }

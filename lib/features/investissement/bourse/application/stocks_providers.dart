@@ -34,4 +34,9 @@ class StocksProviders extends ChangeNotifier {
     if (success) await refresh();
     return success;
   }
+
+  Future<void> advanceMarket() async {
+    await api.advanceMarket();
+    await refresh();
+  }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/engine/game_ticker.dart';
 import 'application/stocks_module_loader.dart';
 import 'application/stocks_providers.dart';
 import 'ui/screens/bourse_hub_screen.dart';
@@ -16,6 +17,8 @@ class BourseModule extends StatefulWidget {
 
 class _BourseModuleState extends State<BourseModule> {
   StocksProviders? _providers;
+  GameTicker? _ticker;
+  bool _ownsProviders = false;
   Object? _initializationError;
   String _loadingMessage = 'Chargement du catalogue...';
 
@@ -25,8 +28,18 @@ class _BourseModuleState extends State<BourseModule> {
     final providers = widget.providers;
     if (providers != null) {
       _providers = providers;
+      _startTicker(providers);
     } else {
       _initialize();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant BourseModule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers && widget.providers != null) {
+      _providers = widget.providers;
+      _startTicker(widget.providers!);
     }
   }
 
@@ -36,10 +49,36 @@ class _BourseModuleState extends State<BourseModule> {
         setState(() => _loadingMessage = 'Initialisation du marché...');
       }
       final providers = await StocksModuleLoader().load();
-      if (mounted) setState(() => _providers = providers);
+      if (mounted) {
+        _ownsProviders = true;
+        setState(() => _providers = providers);
+        _startTicker(providers);
+      } else {
+        providers.dispose();
+      }
     } catch (error) {
       if (mounted) setState(() => _initializationError = error);
     }
+  }
+
+  void _startTicker(StocksProviders providers) {
+    _ticker?.stop();
+    _ticker = GameTicker(
+      interval: const Duration(seconds: 50),
+      onTick: providers.advanceMarket,
+      onError: (error, stackTrace) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'Solaris market ticker',
+            context: ErrorDescription(
+              'while advancing the offline stock market',
+            ),
+          ),
+        );
+      },
+    )..start();
   }
 
   @override
@@ -77,5 +116,12 @@ class _BourseModuleState extends State<BourseModule> {
       providers: providers,
       initialTabIndex: widget.initialTabIndex,
     );
+  }
+
+  @override
+  void dispose() {
+    _ticker?.stop();
+    if (_ownsProviders) _providers?.dispose();
+    super.dispose();
   }
 }

@@ -25,3 +25,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/catalogs/stocks.json
+    - assets/config/stock_market.json

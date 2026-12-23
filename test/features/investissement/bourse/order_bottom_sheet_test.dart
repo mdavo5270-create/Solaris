@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
 import 'package:solaris/features/investissement/bourse/application/stocks_providers.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
-import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
 import 'package:solaris/features/investissement/bourse/ui/widgets/order_bottom_sheet.dart';
 
 void main() {
@@ -11,7 +11,8 @@ void main() {
     name: 'Société test',
     sector: 'Technologie',
     initialPriceMinor: 12500,
-    shares: 100000,
+    totalShares: 100000,
+    floatShares: 100000,
     dividendYieldBps: 250,
     betaBps: 11000,
     volatility: MarketVolatility.medium,
@@ -43,7 +44,7 @@ void main() {
             ?.text,
         '7',
       );
-      expect(find.text('877,36 ₤'), findsOneWidget);
+      expect(find.text('877,36 Lira'), findsOneWidget);
       await tester.tap(find.text('Confirmer l’achat'));
       await tester.pumpAndSettle();
       expect(api.lastBuyQuantity, 7);
@@ -62,7 +63,7 @@ void main() {
 
     await tester.tap(find.text('Montant'));
     await tester.pump();
-    await tester.tap(find.text('MAX · 1 000,00 ₤'));
+    await tester.tap(find.text('MAX · 1 000,00 Lira'));
     await tester.pump();
 
     expect(
@@ -73,7 +74,7 @@ void main() {
       '1000.00',
     );
     expect(find.text('7 parts estimées'), findsOneWidget);
-    expect(find.text('877,36 ₤'), findsOneWidget);
+    expect(find.text('877,36 Lira'), findsOneWidget);
     await tester.tap(find.text('Confirmer l’achat'));
     await tester.pumpAndSettle();
     expect(api.lastBuyAmountMinor, 100000);
@@ -135,6 +136,15 @@ class _FakeStocksApi implements StocksApi {
 
   @override
   Future<List<StockPosition>> getPositions() async => const [];
+
+  @override
+  Future<List<StockCandle>> getCandles(
+    String ticker,
+    CandleResolution resolution,
+  ) async => const [];
+
+  @override
+  Future<int> advanceMarket() async => 0;
 
   @override
   Future<OrderResult> buy(StockDefinition stock, int quantity) async {

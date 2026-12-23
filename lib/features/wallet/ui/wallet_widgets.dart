@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/format/money_format.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/smooth_sparkline.dart';
 import '../models/prestige_card.dart';
@@ -16,18 +17,6 @@ const walletGold = AppColors.gold;
 const walletGreen = AppColors.positive;
 const walletRed = AppColors.negative;
 
-String formatLira(int minor) {
-  final sign = minor < 0 ? '−' : '';
-  final absolute = minor.abs();
-  final whole = absolute ~/ 100;
-  final fraction = (absolute % 100).toString().padLeft(2, '0');
-  final grouped = whole.toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (_) => ' ',
-  );
-  return '$sign$grouped,$fraction ₤';
-}
-
 class WalletCardVisual extends StatefulWidget {
   const WalletCardVisual({
     super.key,
@@ -36,6 +25,8 @@ class WalletCardVisual extends StatefulWidget {
     this.compact = false,
     this.onOpenServices,
     this.title,
+    this.playerName = WalletController.playerName,
+    this.accountNumber = WalletController.accountNumber,
   });
 
   final PrestigeCard card;
@@ -43,6 +34,8 @@ class WalletCardVisual extends StatefulWidget {
   final bool compact;
   final VoidCallback? onOpenServices;
   final String? title;
+  final String playerName;
+  final String accountNumber;
 
   @override
   State<WalletCardVisual> createState() => _WalletCardVisualState();
@@ -209,7 +202,7 @@ class _WalletCardVisualState extends State<WalletCardVisual>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  WalletController.playerName,
+                  widget.playerName,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.82),
                     fontSize: 11,
@@ -218,7 +211,7 @@ class _WalletCardVisualState extends State<WalletCardVisual>
                   ),
                 ),
                 Text(
-                  'Compte ** ${WalletController.accountNumber}',
+                  'Compte ** ${widget.accountNumber.length > 4 ? widget.accountNumber.substring(widget.accountNumber.length - 4) : widget.accountNumber}',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.74),
                     fontSize: 10,
@@ -273,7 +266,7 @@ class _WalletCardVisualState extends State<WalletCardVisual>
         children: [
           Expanded(
             child: Text(
-              WalletController.playerName,
+              widget.playerName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

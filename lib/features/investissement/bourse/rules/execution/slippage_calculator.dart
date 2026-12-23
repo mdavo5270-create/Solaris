@@ -8,9 +8,11 @@ class SlippageCalculator {
     required int baseMinor,
     required int quantity,
   }) {
-    if (stock.shares <= 0 || quantity <= stock.shares ~/ 100) return baseMinor;
-    final excess = quantity - (stock.shares ~/ 100);
-    final bps = excess * 10000 ~/ stock.shares;
+    if (stock.floatShares <= 0 || quantity <= stock.floatShares ~/ 100) {
+      return baseMinor;
+    }
+    final excess = quantity - (stock.floatShares ~/ 100);
+    final bps = excess * 10000 ~/ stock.floatShares;
     return baseMinor + (baseMinor * bps ~/ 10000);
   }
 }

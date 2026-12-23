@@ -13,7 +13,8 @@ void main() {
     name: 'Société test',
     sector: 'Technologie',
     initialPriceMinor: 12500,
-    shares: 100000,
+    totalShares: 100000,
+    floatShares: 100000,
     dividendYieldBps: 250,
     betaBps: 11000,
     volatility: MarketVolatility.medium,
@@ -51,9 +52,7 @@ void main() {
     expect(find.text('Vendre'), findsNothing);
   });
 
-  testWidgets('owned row opens the detail with buy and sell actions', (
-    tester,
-  ) async {
+  testWidgets('owned row opens a sell-only position detail', (tester) async {
     final providers = StocksProviders(_FakeStocksApi(quote: quote));
     providers.quotes = [quote];
     providers.positions = [position];
@@ -76,7 +75,7 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Vendre'), findsOneWidget);
-    expect(find.text('Acheter'), findsOneWidget);
+    expect(find.text('Acheter'), findsNothing);
   });
 }
 
@@ -102,6 +101,15 @@ class _FakeStocksApi implements StocksApi {
 
   @override
   Future<List<StockPosition>> getPositions() async => const [];
+
+  @override
+  Future<List<StockCandle>> getCandles(
+    String ticker,
+    CandleResolution resolution,
+  ) async => const [];
+
+  @override
+  Future<int> advanceMarket() async => 0;
 
   @override
   Future<OrderResult> buy(StockDefinition stock, int quantity) async =>

@@ -15,16 +15,14 @@ class RebuiltPosition {
 class LedgerRebuilder {
   Future<List<RebuiltPosition>> rebuild() async {
     final db = await AppDatabase.instance;
-    final rows = await db.query(
-      'stock_ledger',
-      orderBy: 'id ASC',
-    );
+    final rows = await db.query('stock_ledger', orderBy: 'id ASC');
     final quantities = <String, int>{};
     final averageCosts = <String, int>{};
     for (final row in rows) {
       final ticker = row['ticker'] as String;
       final quantity = row['quantity'] as int;
       final priceMinor = row['price_minor'] as int;
+      final feesMinor = row['fees_minor'] as int;
       final side = row['side'] as String;
       final previousQuantity = quantities[ticker] ?? 0;
       if (side == 'buy') {
@@ -32,7 +30,10 @@ class LedgerRebuilder {
         final totalQuantity = previousQuantity + quantity;
         averageCosts[ticker] = totalQuantity == 0
             ? 0
-            : ((previousCost * previousQuantity) + (priceMinor * quantity)) ~/ totalQuantity;
+            : ((previousCost * previousQuantity) +
+                      (priceMinor * quantity) +
+                      feesMinor) ~/
+                  totalQuantity;
         quantities[ticker] = totalQuantity;
       } else {
         final remaining = previousQuantity - quantity;
@@ -52,5 +53,22 @@ class LedgerRebuilder {
             averageCostMinor: averageCosts[entry.key] ?? 0,
           ),
     ];
+  }
+
+  Future<void> rebuildAndPersist() async {
+    final positions = await rebuild();
+    final db = await AppDatabase.instance;
+    await db.transaction((txn) async {
+      await txn.delete('stock_positions');
+      final batch = txn.batch();
+      for (final position in positions) {
+        batch.insert('stock_positions', {
+          'ticker': position.ticker,
+          'quantity': position.quantity,
+          'average_cost_minor': position.averageCostMinor,
+        });
+      }
+      await batch.commit(noResult: true);
+    });
   }
 }

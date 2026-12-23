@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/format/money_format.dart';
 import '../../../core/widgets/smooth_sparkline.dart';
 import '../../investissement/bourse/application/stocks_providers.dart';
 import '../../investissement/bourse/contracts/stocks_api.dart';
@@ -67,6 +68,8 @@ class WalletHomeScreen extends StatelessWidget {
                           balanceMinor: checkingBalance,
                           onOpenServices: onOpenServices,
                           title: '[Nom du compte-titres]',
+                          playerName: controller.currentPlayerName,
+                          accountNumber: controller.checkingAccountNumber,
                         ),
                       ),
                       const SizedBox(height: 28),
@@ -243,7 +246,7 @@ class _MarketHighlight extends StatelessWidget {
   }
 
   String _percent(int basisPoints) =>
-      (basisPoints.abs() / 100).toStringAsFixed(2);
+      formatPercent(basisPoints.abs()).replaceAll('%', '');
 }
 
 class _HoldingTile extends StatelessWidget {
@@ -282,7 +285,7 @@ class _HoldingTile extends StatelessWidget {
             ),
           ),
           Text(
-            '${positive ? '↑' : '↓'} ${(changeBps.abs() / 100).toStringAsFixed(2)}%',
+            '${positive ? '↑' : '↓'} ${formatPercent(changeBps.abs())}',
             style: TextStyle(
               color: color,
               fontSize: 12,

@@ -8,7 +8,8 @@ class StockDefinition {
     required this.name,
     required this.sector,
     required this.initialPriceMinor,
-    required this.shares,
+    required this.totalShares,
+    required this.floatShares,
     required this.dividendYieldBps,
     required this.betaBps,
     required this.volatility,
@@ -19,7 +20,8 @@ class StockDefinition {
   final String name;
   final String sector;
   final int initialPriceMinor;
-  final int shares;
+  final int totalShares;
+  final int floatShares;
   final int dividendYieldBps;
   final int betaBps;
   final MarketVolatility volatility;
@@ -31,7 +33,8 @@ class StockDefinition {
       name: json['name'] as String,
       sector: json['sector'] as String,
       initialPriceMinor: (json['initialPriceMinor'] as num).toInt(),
-      shares: (json['shares'] as num).toInt(),
+      totalShares: (json['totalShares'] as num).toInt(),
+      floatShares: (json['floatShares'] as num).toInt(),
       dividendYieldBps: (json['dividendYieldBps'] as num).toInt(),
       betaBps: (json['betaBps'] as num).toInt(),
       volatility: MarketVolatility.values.byName(json['volatility'] as String),

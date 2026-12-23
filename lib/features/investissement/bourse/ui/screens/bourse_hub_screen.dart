@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/widgets/mobile_page_frame.dart';
 import '../../application/stocks_providers.dart';
@@ -248,12 +249,12 @@ class _TransferSheetState extends State<_TransferSheet> {
   }
 
   void _submit() {
-    final lira = double.tryParse(_controller.text.trim().replaceAll(',', '.'));
-    if (lira == null || !lira.isFinite || lira <= 0) {
+    final amountMinor = parseLiraToMinor(_controller.text);
+    if (amountMinor == null || amountMinor < 100) {
       setState(() => _error = 'Saisissez un montant valide.');
       return;
     }
-    Navigator.pop(context, (lira * 100).round());
+    Navigator.pop(context, amountMinor);
   }
 
   @override
@@ -287,7 +288,7 @@ class _TransferSheetState extends State<_TransferSheet> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Montant',
-              suffixText: '₤',
+              suffixText: 'Lira',
               errorText: _error,
             ),
             onSubmitted: (_) => _submit(),

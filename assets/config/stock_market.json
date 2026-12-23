@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "tickSeconds": 50,
+  "offlineCatchUpMaxTicks": 360,
+  "macroRegimeTicks": 2880,
+  "maxPriceMoveBps": 500,
+  "baseVolatilityBps": 8,
+  "betaVolatilityScale": 8,
+  "meanReversionBps": 8,
+  "rareJumpChancePerMillion": 500,
+  "rareJumpMinBps": 100,
+  "rareJumpMaxBps": 300,
+  "brokerageFeeBps": 15,
+  "brokerageMinimumMinor": 100,
+  "initialHistoryDays": 730,
+  "candlesRetention": {
+    "5m": 288,
+    "1h": 720,
+    "1d": 730
+  }
+}

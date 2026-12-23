@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solaris/core/database/daos/account_dao.dart';
 import 'package:solaris/features/wallet/models/prestige_card.dart';
 import 'package:solaris/features/wallet/state/wallet_controller.dart';
 import 'package:solaris/features/wallet/ui/wallet_cards_screen.dart';
@@ -7,7 +8,7 @@ import 'package:solaris/features/wallet/ui/wallet_widgets.dart';
 
 void main() {
   testWidgets('a card can be activated from its detail screen', (tester) async {
-    final controller = WalletController();
+    final controller = WalletController(accounts: _FakeAccountDao());
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -75,4 +76,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('0000 0000 0000 3264'), findsNothing);
   });
+}
+
+class _FakeAccountDao extends AccountDao {
+  @override
+  Future<void> saveCardState({
+    required String activeCardId,
+    required Set<String> unlockedCardIds,
+  }) async {}
 }

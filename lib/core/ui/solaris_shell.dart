@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+
+import '../../features/investissement/bourse/bourse_module.dart';
+import '../../features/wallet/ui/wallet_module.dart';
+import '../theme/app_theme.dart';
+
+class SolarisShell extends StatefulWidget {
+  const SolarisShell({super.key});
+
+  @override
+  State<SolarisShell> createState() => _SolarisShellState();
+}
+
+class _SolarisShellState extends State<SolarisShell> {
+  int _selectedIndex = 2;
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedPage = switch (_selectedIndex) {
+      0 => const BourseModule(),
+      1 => const _DestinationPlaceholder(
+        title: 'Business',
+        subtitle: 'Gérez vos entreprises.',
+        icon: Icons.business_center_outlined,
+      ),
+      2 => const WalletModule(),
+      3 => const _DestinationPlaceholder(
+        title: 'Patrimoine',
+        subtitle: 'Votre patrimoine apparaîtra ici.',
+        icon: Icons.account_balance_wallet_outlined,
+      ),
+      _ => const _DestinationPlaceholder(
+        title: 'Profil',
+        subtitle: 'Votre profil de joueur Solaris.',
+        icon: Icons.person_outline_rounded,
+      ),
+    };
+
+    return Scaffold(
+      body: selectedPage,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          if (index != _selectedIndex) setState(() => _selectedIndex = index);
+        },
+        backgroundColor: AppColors.surface,
+        indicatorColor: AppColors.gold.withValues(alpha: 0.18),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.trending_up_rounded),
+            label: 'Investissement',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.business_center_outlined),
+            label: 'Business',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.home_rounded),
+            label: 'Hub',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            label: 'Patrimoine',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            label: 'Profil',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DestinationPlaceholder extends StatelessWidget {
+  const _DestinationPlaceholder({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.background,
+    appBar: AppBar(title: Text(title)),
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 42, color: AppColors.gold),
+          const SizedBox(height: 12),
+          Text(subtitle, style: const TextStyle(color: AppColors.muted)),
+        ],
+      ),
+    ),
+  );
+}
