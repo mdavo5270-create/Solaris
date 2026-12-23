@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import 'bourse/bourse_module.dart';
 import 'crypto/crypto_module.dart';
-import 'immobilier/immobilier_placeholder_screen.dart';
+import 'immobilier/immobilier_module.dart';
 
 class InvestissementShell extends StatefulWidget {
   const InvestissementShell({
@@ -40,7 +40,8 @@ class _InvestissementShellState extends State<InvestissementShell> {
           ? widget.bourseModule ?? BourseModule(active: _selectedIndex == 0)
           : const SizedBox.shrink(),
       _visited.contains(1)
-          ? widget.immobilierModule ?? const ImmobilierPlaceholderScreen()
+          ? widget.immobilierModule ??
+                ImmobilierModule(active: _selectedIndex == 1)
           : const SizedBox.shrink(),
       _visited.contains(2)
           ? widget.cryptoModule ?? const CryptoModule()

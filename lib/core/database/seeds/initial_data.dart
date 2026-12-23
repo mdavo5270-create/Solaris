@@ -38,6 +38,15 @@ class InitialData {
         random: random,
         now: now,
       );
+      await _ensureAccount(
+        txn,
+        id: DatabaseConstants.accountImmobilier,
+        type: 'immo',
+        name: 'Compte immobilier',
+        defaultBalance: 0,
+        random: random,
+        now: now,
+      );
 
       final profile = await txn.query('game_profile', where: 'id = 1');
       if (profile.isEmpty) {

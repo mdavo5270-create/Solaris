@@ -1,0 +1,89 @@
+import '../catalog/property_definition.dart';
+import '../rules/badge_rules.dart';
+import '../rules/card_rules.dart';
+import '../rules/immo_math.dart';
+import '../rules/upgrade_rules.dart';
+
+enum ImmoResult {
+  done('Opération effectuée.'),
+  insufficientFunds('Solde du compte immobilier insuffisant.'),
+  insufficientCheckingFunds('Solde du compte courant insuffisant.'),
+  invalidAmount('Montant invalide (minimum 1,00 Lira).'),
+  alreadyOwned('Vous possédez déjà ce bien.'),
+  notOwned('Vous ne possédez pas ce bien.'),
+  alreadyDone('Cette amélioration est déjà réalisée.'),
+  cardLocked('Cette carte n’est pas débloquée.'),
+  unknownProperty('Bien introuvable.');
+
+  const ImmoResult(this.message);
+
+  final String message;
+}
+
+class OwnedProperty {
+  const OwnedProperty({
+    required this.property,
+    required this.purchasePriceMinor,
+    required this.upgrades,
+    required this.upgradeSpendMinor,
+  });
+
+  final PropertyDefinition property;
+  final int purchasePriceMinor;
+  final Set<UpgradeType> upgrades;
+  final int upgradeSpendMinor;
+
+  int get valueMinor => propertyValueMinor(purchasePriceMinor, upgrades);
+
+  /// Gain net : valeur actuelle moins tout ce qui a été investi.
+  int get capitalGainMinor =>
+      valueMinor - purchasePriceMinor - upgradeSpendMinor;
+}
+
+class ImmoSnapshot {
+  const ImmoSnapshot({
+    required this.balanceMinor,
+    required this.checkingBalanceMinor,
+    required this.playerName,
+    required this.accountName,
+    required this.accountNumber,
+    required this.catalog,
+    required this.owned,
+    required this.favorites,
+    required this.badges,
+    required this.selectedCardId,
+    required this.cardNumbers,
+  });
+
+  final int balanceMinor;
+  final int checkingBalanceMinor;
+  final String playerName;
+  final String accountName;
+  final String accountNumber;
+  final List<PropertyDefinition> catalog;
+  final Map<String, OwnedProperty> owned;
+  final Set<String> favorites;
+  final Set<String> badges;
+  final String selectedCardId;
+  final Map<String, String> cardNumbers;
+
+  ImmoCard get selectedCard => ImmoCard.byId(selectedCardId);
+  int get level => immoLevel(badges);
+  int get rentBonusBps => selectedCard.effectiveBonusBps(badges);
+
+  String get maskedAccount =>
+      '** ${accountNumber.substring(accountNumber.length - 4)}';
+
+  String maskedCardNumber(String cardId) {
+    final number = cardNumbers[cardId]!;
+    return '**** **** **** ${number.substring(number.length - 4)}';
+  }
+
+  int rentOf(OwnedProperty item) =>
+      monthlyRentMinor(item.valueMinor, bonusBps: rentBonusBps);
+
+  BigInt get totalValueMinor => owned.values.fold(
+    BigInt.zero,
+    (sum, item) => sum + BigInt.from(item.valueMinor),
+  );
+}

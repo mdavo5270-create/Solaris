@@ -1,0 +1,387 @@
+import 'dart:math';
+
+import 'package:sqflite/sqflite.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/database/daos/account_dao.dart';
+import '../../../../core/database/database_constants.dart';
+import '../catalog/property_definition.dart';
+import '../contracts/immo_models.dart';
+import '../contracts/immo_repository.dart';
+import '../rules/badge_rules.dart';
+import '../rules/card_rules.dart';
+import '../rules/immo_math.dart';
+import '../rules/rent_rules.dart';
+import '../rules/upgrade_rules.dart';
+
+/// Accès SQLite du module Immobilier. Chaque opération est une transaction qui
+/// verse d’abord les loyers échus, pour qu’un changement de carte ou de valeur
+/// ne s’applique jamais rétroactivement.
+class ImmoDao implements ImmoRepository {
+  ImmoDao({
+    Future<Database> Function()? databaseProvider,
+    DateTime Function()? clock,
+    Random? random,
+  }) : _databaseProvider = databaseProvider ?? (() => AppDatabase.instance),
+       _clock = clock ?? DateTime.now,
+       _random = random ?? Random.secure();
+
+  final Future<Database> Function() _databaseProvider;
+  final DateTime Function() _clock;
+  final Random _random;
+  List<PropertyDefinition> _catalog = const [];
+
+  static const _immo = DatabaseConstants.accountImmobilier;
+
+  @override
+  Future<void> initialize(List<PropertyDefinition> catalog) async {
+    _catalog = catalog;
+    final db = await _databaseProvider();
+    await db.transaction((txn) async {
+      for (final property in catalog) {
+        final row = {
+          'rank': property.rank,
+          'tier': property.tier,
+          'name': property.name,
+          'district': property.district,
+          'city': property.city,
+          'price_minor': property.priceMinor,
+        };
+        // Pas de REPLACE : il supprimerait la ligne référencée.
+        final updated = await txn.update(
+          'property_catalog',
+          row,
+          where: 'id = ?',
+          whereArgs: [property.id],
+        );
+        if (updated == 0) {
+          await txn.insert('property_catalog', {'id': property.id, ...row});
+        }
+      }
+      await txn.insert('immo_profile', {
+        'id': 1,
+        'selected_card_id': 'base',
+        'unlocked_badges': '',
+        'last_seen_at': _clock().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      for (final card in ImmoCard.cards) {
+        await txn.insert('immo_cards', {
+          'card_id': card.id,
+          'card_number': List.generate(16, (_) => _random.nextInt(10)).join(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+  }
+
+  @override
+  Future<ImmoSnapshot> load() => _run((txn, _) => _snapshot(txn));
+
+  @override
+  Future<ImmoResult> deposit(int amountMinor) => _transfer(
+    DatabaseConstants.accountChecking,
+    _immo,
+    amountMinor,
+    'deposit',
+    ImmoResult.insufficientCheckingFunds,
+  );
+
+  @override
+  Future<ImmoResult> withdraw(int amountMinor) => _transfer(
+    _immo,
+    DatabaseConstants.accountChecking,
+    amountMinor,
+    'withdraw',
+    ImmoResult.insufficientFunds,
+  );
+
+  Future<ImmoResult> _transfer(
+    String from,
+    String to,
+    int amountMinor,
+    String kind,
+    ImmoResult refusal,
+  ) async {
+    if (amountMinor < 100) return ImmoResult.invalidAmount;
+    final done = await AccountDao(databaseProvider: _databaseProvider).transfer(
+      fromAccountId: from,
+      toAccountId: to,
+      amountMinor: amountMinor,
+      kind: kind,
+    );
+    return done ? ImmoResult.done : refusal;
+  }
+
+  @override
+  Future<ImmoResult> buy(String propertyId) => _run((txn, now) async {
+    final property = _find(propertyId);
+    if (property == null) return ImmoResult.unknownProperty;
+    if (await _isOwned(txn, propertyId)) return ImmoResult.alreadyOwned;
+    if (!await _debit(txn, property.priceMinor)) {
+      return ImmoResult.insufficientFunds;
+    }
+    await txn.insert('owned_properties', {
+      'property_id': propertyId,
+      'purchase_price_minor': property.priceMinor,
+      'purchased_at': now,
+      'rent_anchor_at': now,
+    });
+    await _journal(txn, propertyId, 'buy', property.priceMinor, now);
+    await _unlockBadges(txn);
+    return ImmoResult.done;
+  });
+
+  @override
+  Future<ImmoResult> upgrade(String propertyId, String upgradeId) => _run((
+    txn,
+    now,
+  ) async {
+    final type = UpgradeType.byId(upgradeId);
+    final owned = await txn.query(
+      'owned_properties',
+      where: 'property_id = ?',
+      whereArgs: [propertyId],
+    );
+    if (type == null) return ImmoResult.unknownProperty;
+    if (owned.isEmpty) return ImmoResult.notOwned;
+    final done = await txn.query(
+      'property_upgrades',
+      where: 'property_id = ? AND upgrade_id = ?',
+      whereArgs: [propertyId, upgradeId],
+    );
+    if (done.isNotEmpty) return ImmoResult.alreadyDone;
+    final cost = type.costMinor(owned.single['purchase_price_minor']! as int);
+    if (!await _debit(txn, cost)) return ImmoResult.insufficientFunds;
+    await txn.insert('property_upgrades', {
+      'property_id': propertyId,
+      'upgrade_id': upgradeId,
+      'cost_minor': cost,
+      'done_at': now,
+    });
+    await _journal(txn, propertyId, 'upgrade', cost, now, upgradeId: upgradeId);
+    await _unlockBadges(txn);
+    return ImmoResult.done;
+  });
+
+  @override
+  Future<ImmoResult> sell(String propertyId) => _run((txn, now) async {
+    final item = (await _owned(txn))[propertyId];
+    if (item == null) return ImmoResult.notOwned;
+    // Le détail courant est supprimé ; le journal append-only reste.
+    await txn.delete(
+      'property_upgrades',
+      where: 'property_id = ?',
+      whereArgs: [propertyId],
+    );
+    await txn.delete(
+      'owned_properties',
+      where: 'property_id = ?',
+      whereArgs: [propertyId],
+    );
+    await _credit(txn, item.valueMinor);
+    await _journal(txn, propertyId, 'sell', item.valueMinor, now);
+    return ImmoResult.done;
+  });
+
+  @override
+  Future<void> toggleFavorite(String propertyId) => _run((txn, _) async {
+    final removed = await txn.delete(
+      'property_favorites',
+      where: 'property_id = ?',
+      whereArgs: [propertyId],
+    );
+    if (removed == 0) {
+      await txn.insert('property_favorites', {'property_id': propertyId});
+    }
+  });
+
+  @override
+  Future<ImmoResult> selectCard(String cardId) => _run((txn, _) async {
+    final matches = ImmoCard.cards.where((card) => card.id == cardId);
+    if (matches.isEmpty || !isCardUnlocked(matches.first, await _badges(txn))) {
+      return ImmoResult.cardLocked;
+    }
+    await txn.update('immo_profile', {
+      'selected_card_id': cardId,
+    }, where: 'id = 1');
+    return ImmoResult.done;
+  });
+
+  Future<T> _run<T>(
+    Future<T> Function(Transaction txn, int nowMs) action,
+  ) async {
+    final db = await _databaseProvider();
+    return db.transaction((txn) async {
+      final now = await _settleRent(txn);
+      return action(txn, now);
+    });
+  }
+
+  /// Verse les loyers échus et renvoie l’heure à utiliser. Si l’horloge a
+  /// reculé, rien n’est versé et la dernière heure connue est conservée.
+  Future<int> _settleRent(Transaction txn) async {
+    final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    final lastSeen = profile['last_seen_at']! as int;
+    final now = _clock().millisecondsSinceEpoch;
+    if (now < lastSeen) return lastSeen;
+
+    final card = ImmoCard.byId(profile['selected_card_id']! as String);
+    final bonus = card.effectiveBonusBps(await _badges(txn));
+    final owned = await _owned(txn);
+    final anchors = await txn.query('owned_properties');
+    for (final row in anchors) {
+      final id = row['property_id']! as String;
+      final item = owned[id];
+      if (item == null) continue;
+      final accrual = accrueRent(
+        nowMs: now,
+        anchorMs: row['rent_anchor_at']! as int,
+      );
+      if (accrual.periods == 0) continue;
+      final rent = monthlyRentMinor(item.valueMinor, bonusBps: bonus);
+      final amount = rent * accrual.periods;
+      await _credit(txn, amount);
+      await txn.insert('rent_ledger', {
+        'property_id': id,
+        'periods': accrual.periods,
+        'rent_per_period_minor': rent,
+        'amount_minor': amount,
+        'paid_at': now,
+      });
+      await txn.update(
+        'owned_properties',
+        {'rent_anchor_at': accrual.anchorMs},
+        where: 'property_id = ?',
+        whereArgs: [id],
+      );
+    }
+    await txn.update('immo_profile', {'last_seen_at': now}, where: 'id = 1');
+    return now;
+  }
+
+  PropertyDefinition? _find(String id) {
+    for (final property in _catalog) {
+      if (property.id == id) return property;
+    }
+    return null;
+  }
+
+  Future<bool> _isOwned(Transaction txn, String id) async => (await txn.query(
+    'owned_properties',
+    where: 'property_id = ?',
+    whereArgs: [id],
+  )).isNotEmpty;
+
+  Future<bool> _debit(Transaction txn, int amount) async =>
+      await txn.rawUpdate(
+        'UPDATE bank_accounts SET balance_minor = balance_minor - ? WHERE id = ? AND balance_minor >= ?',
+        [amount, _immo, amount],
+      ) ==
+      1;
+
+  Future<void> _credit(Transaction txn, int amount) async {
+    final changed = await txn.rawUpdate(
+      'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
+      [amount, _immo],
+    );
+    if (changed != 1) throw StateError('Compte immobilier introuvable');
+  }
+
+  Future<void> _journal(
+    Transaction txn,
+    String propertyId,
+    String kind,
+    int amount,
+    int now, {
+    String? upgradeId,
+  }) => txn.insert('property_ledger', {
+    'property_id': propertyId,
+    'kind': kind,
+    'upgrade_id': upgradeId,
+    'amount_minor': amount,
+    'created_at': now,
+  });
+
+  Future<Set<String>> _badges(Transaction txn) async {
+    final row = (await txn.query('immo_profile', where: 'id = 1')).single;
+    return (row['unlocked_badges']! as String)
+        .split(',')
+        .where((id) => id.isNotEmpty)
+        .toSet();
+  }
+
+  /// Un badge obtenu reste acquis, même après une vente.
+  Future<void> _unlockBadges(Transaction txn) async {
+    final owned = (await txn.query('owned_properties')).length;
+    final upgrades = (await txn.query(
+      'property_ledger',
+      where: "kind = 'upgrade'",
+    )).length;
+    final badges = await _badges(txn);
+    for (final badge in ImmoBadge.badges) {
+      if (badge.isEarned(owned: owned, upgrades: upgrades)) {
+        badges.add(badge.id);
+      }
+    }
+    await txn.update('immo_profile', {
+      'unlocked_badges': badges.join(','),
+    }, where: 'id = 1');
+  }
+
+  Future<Map<String, OwnedProperty>> _owned(Transaction txn) async {
+    final upgrades = await txn.query('property_upgrades');
+    final result = <String, OwnedProperty>{};
+    for (final row in await txn.query(
+      'owned_properties',
+      orderBy: 'purchased_at ASC, property_id ASC',
+    )) {
+      final id = row['property_id']! as String;
+      final property = _find(id);
+      if (property == null) continue;
+      final mine = upgrades.where((u) => u['property_id'] == id);
+      result[id] = OwnedProperty(
+        property: property,
+        purchasePriceMinor: row['purchase_price_minor']! as int,
+        upgrades: {
+          for (final u in mine) UpgradeType.byId(u['upgrade_id']! as String)!,
+        },
+        upgradeSpendMinor: mine.fold(
+          0,
+          (sum, u) => sum + (u['cost_minor']! as int),
+        ),
+      );
+    }
+    return result;
+  }
+
+  Future<ImmoSnapshot> _snapshot(Transaction txn) async {
+    Future<Map<String, Object?>> account(String id) async => (await txn.query(
+      'bank_accounts',
+      where: 'id = ?',
+      whereArgs: [id],
+    )).single;
+
+    final immo = await account(_immo);
+    final checking = await account(DatabaseConstants.accountChecking);
+    final game = (await txn.query('game_profile', where: 'id = 1')).single;
+    final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    return ImmoSnapshot(
+      balanceMinor: immo['balance_minor']! as int,
+      checkingBalanceMinor: checking['balance_minor']! as int,
+      playerName: game['player_name']! as String,
+      accountName: immo['display_name']! as String,
+      accountNumber: immo['account_number']! as String,
+      catalog: _catalog,
+      owned: await _owned(txn),
+      favorites: {
+        for (final row in await txn.query('property_favorites'))
+          row['property_id']! as String,
+      },
+      badges: await _badges(txn),
+      selectedCardId: profile['selected_card_id']! as String,
+      cardNumbers: {
+        for (final row in await txn.query('immo_cards'))
+          row['card_id']! as String: row['card_number']! as String,
+      },
+    );
+  }
+}
