@@ -1,0 +1,298 @@
+{
+  "assets": [
+    {
+      "symbol": "BTC",
+      "name": "Bitcoin",
+      "type": "coin",
+      "priceMinor": 2740000,
+      "decimals": 8,
+      "lotSize": 1,
+      "availableUnits": 50000000000,
+      "circulatingSupply": 19800000,
+      "volatilityBps": 60,
+      "stable": false
+    },
+    {
+      "symbol": "ETH",
+      "name": "Ethereum",
+      "type": "coin",
+      "priceMinor": 385000,
+      "decimals": 6,
+      "lotSize": 1,
+      "availableUnits": 4000000000,
+      "circulatingSupply": 120000000,
+      "volatilityBps": 75,
+      "stable": false
+    },
+    {
+      "symbol": "SOL",
+      "name": "Solana",
+      "type": "coin",
+      "priceMinor": 21300,
+      "decimals": 4,
+      "lotSize": 1,
+      "availableUnits": 500000000,
+      "circulatingSupply": 480000000,
+      "volatilityBps": 110,
+      "stable": false
+    },
+    {
+      "symbol": "DOT",
+      "name": "Polkadot",
+      "type": "coin",
+      "priceMinor": 2330,
+      "decimals": 4,
+      "lotSize": 1,
+      "availableUnits": 2000000000,
+      "circulatingSupply": 1500000000,
+      "volatilityBps": 110,
+      "stable": false
+    },
+    {
+      "symbol": "QNT",
+      "name": "Quant",
+      "type": "coin",
+      "priceMinor": 185050,
+      "decimals": 6,
+      "lotSize": 1,
+      "availableUnits": 3000000000,
+      "circulatingSupply": 14500000,
+      "volatilityBps": 100,
+      "stable": false
+    },
+    {
+      "symbol": "USDT",
+      "name": "Tether",
+      "type": "token",
+      "priceMinor": 100,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 100000000,
+      "circulatingSupply": 140000000000,
+      "volatilityBps": 0,
+      "stable": true
+    },
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "type": "token",
+      "priceMinor": 100,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 100000000,
+      "circulatingSupply": 60000000000,
+      "volatilityBps": 0,
+      "stable": true
+    },
+    {
+      "symbol": "USDS",
+      "name": "USDS",
+      "type": "token",
+      "priceMinor": 100,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 100000000,
+      "circulatingSupply": 8000000000,
+      "volatilityBps": 0,
+      "stable": true
+    },
+    {
+      "symbol": "USDe",
+      "name": "Ethena USDe",
+      "type": "token",
+      "priceMinor": 100,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 100000000,
+      "circulatingSupply": 6000000000,
+      "volatilityBps": 0,
+      "stable": true
+    },
+    {
+      "symbol": "DAI",
+      "name": "Dai",
+      "type": "token",
+      "priceMinor": 100,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 100000000,
+      "circulatingSupply": 5000000000,
+      "volatilityBps": 0,
+      "stable": true
+    },
+    {
+      "symbol": "LINK",
+      "name": "Chainlink",
+      "type": "token",
+      "priceMinor": 2250,
+      "decimals": 4,
+      "lotSize": 1,
+      "availableUnits": 1000000000,
+      "circulatingSupply": 640000000,
+      "volatilityBps": 100,
+      "stable": false
+    },
+    {
+      "symbol": "LEO",
+      "name": "LEO Token",
+      "type": "token",
+      "priceMinor": 910,
+      "decimals": 4,
+      "lotSize": 1,
+      "availableUnits": 800000000,
+      "circulatingSupply": 920000000,
+      "volatilityBps": 50,
+      "stable": false
+    },
+    {
+      "symbol": "SHIB",
+      "name": "Shiba Inu",
+      "type": "token",
+      "priceMinor": 1800,
+      "decimals": 0,
+      "lotSize": 1000000,
+      "availableUnits": 5000000000,
+      "circulatingSupply": 589000000000000,
+      "volatilityBps": 160,
+      "stable": false
+    },
+    {
+      "symbol": "WBTC",
+      "name": "Wrapped Bitcoin",
+      "type": "token",
+      "priceMinor": 2735000,
+      "decimals": 8,
+      "lotSize": 1,
+      "availableUnits": 10000000000,
+      "circulatingSupply": 125000,
+      "volatilityBps": 60,
+      "stable": false
+    },
+    {
+      "symbol": "UNI",
+      "name": "Uniswap",
+      "type": "token",
+      "priceMinor": 1280,
+      "decimals": 4,
+      "lotSize": 1,
+      "availableUnits": 1500000000,
+      "circulatingSupply": 600000000,
+      "volatilityBps": 110,
+      "stable": false
+    },
+    {
+      "symbol": "AAVE",
+      "name": "Aave",
+      "type": "token",
+      "priceMinor": 31500,
+      "decimals": 4,
+      "lotSize": 1,
+      "availableUnits": 100000000,
+      "circulatingSupply": 15000000,
+      "volatilityBps": 110,
+      "stable": false
+    },
+    {
+      "symbol": "PEPE",
+      "name": "Pepe",
+      "type": "token",
+      "priceMinor": 1100,
+      "decimals": 0,
+      "lotSize": 1000000,
+      "availableUnits": 8000000000,
+      "circulatingSupply": 420000000000000,
+      "volatilityBps": 200,
+      "stable": false
+    },
+    {
+      "symbol": "ONDO",
+      "name": "Ondo",
+      "type": "token",
+      "priceMinor": 140,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 50000000,
+      "circulatingSupply": 3100000000,
+      "volatilityBps": 130,
+      "stable": false
+    },
+    {
+      "symbol": "WLD",
+      "name": "Worldcoin",
+      "type": "token",
+      "priceMinor": 230,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 40000000,
+      "circulatingSupply": 1400000000,
+      "volatilityBps": 140,
+      "stable": false
+    },
+    {
+      "symbol": "ENA",
+      "name": "Ethena",
+      "type": "token",
+      "priceMinor": 95,
+      "decimals": 2,
+      "lotSize": 1,
+      "availableUnits": 60000000,
+      "circulatingSupply": 5500000000,
+      "volatilityBps": 150,
+      "stable": false
+    }
+  ],
+  "skins": [
+    {
+      "id": "skin_berm_1",
+      "name": "Skin BERM 1",
+      "priceMinor": 250000,
+      "image": null
+    },
+    {
+      "id": "skin_berm_2",
+      "name": "Skin BERM 2",
+      "priceMinor": 500000,
+      "image": null
+    },
+    {
+      "id": "skin_berm_3",
+      "name": "Skin BERM 3",
+      "priceMinor": 1200000,
+      "image": null
+    }
+  ],
+  "nfts": [
+    {
+      "id": "nft_1",
+      "name": "NFT 1",
+      "collection": "Collection Solaris",
+      "priceMinor": 1500000,
+      "supply": 1,
+      "image": null
+    },
+    {
+      "id": "nft_2",
+      "name": "NFT 2",
+      "collection": "Collection Solaris",
+      "priceMinor": 3200000,
+      "supply": 1,
+      "image": null
+    },
+    {
+      "id": "nft_3",
+      "name": "NFT 3",
+      "collection": "Collection Solaris",
+      "priceMinor": 7500000,
+      "supply": 1,
+      "image": null
+    },
+    {
+      "id": "nft_4",
+      "name": "NFT 4",
+      "collection": "Collection Solaris",
+      "priceMinor": 15000000,
+      "supply": 1,
+      "image": null
+    }
+  ]
+}

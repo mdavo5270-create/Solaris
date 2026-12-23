@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart' as ffi_web;
 
+import '../../features/investissement/crypto/data/crypto_dao.dart';
 import 'database_constants.dart';
 
 class AppDatabase {
@@ -62,6 +63,10 @@ class AppDatabase {
         await db.execute(
           'CREATE INDEX idx_stock_ledger_created_at ON stock_ledger(created_at)',
         );
+        await CryptoSchema.migrate(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) await CryptoSchema.migrate(db);
       },
     );
     return _database!;
