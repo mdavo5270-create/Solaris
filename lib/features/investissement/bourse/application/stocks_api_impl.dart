@@ -2,10 +2,14 @@ import '../../../../core/database/database_constants.dart';
 import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../contracts/stocks_repository.dart';
+import '../rules/pricing/stock_market_config.dart';
 import 'order_service.dart';
 
 class StocksApiImpl implements StocksApi {
-  StocksApiImpl(this.repository) : orderService = OrderService(repository);
+  StocksApiImpl(
+    this.repository, {
+    StockMarketConfig config = const StockMarketConfig(),
+  }) : orderService = OrderService(repository, config: config);
 
   final StocksRepository repository;
   final OrderService orderService;

@@ -2,6 +2,7 @@ import '../../catalog/stock_definition.dart';
 import 'brokerage_fees.dart';
 import 'slippage_calculator.dart';
 import 'spread_calculator.dart';
+import '../pricing/stock_market_config.dart';
 
 class FillResult {
   const FillResult({
@@ -13,12 +14,16 @@ class FillResult {
   final int unitMinor;
   final int feesMinor;
 
-  int get grossMinor => quantity * unitMinor;
-  int get totalMinor => grossMinor + feesMinor;
+  int get grossMinor =>
+      (BigInt.from(quantity) * BigInt.from(unitMinor)).toInt();
+  int get totalMinor =>
+      (BigInt.from(grossMinor) + BigInt.from(feesMinor)).toInt();
 }
 
 class FillCalculator {
-  const FillCalculator();
+  const FillCalculator({this.config = const StockMarketConfig()});
+
+  final StockMarketConfig config;
 
   FillResult buy({
     required StockDefinition stock,
@@ -26,17 +31,17 @@ class FillCalculator {
     required int quantity,
   }) {
     final spread = const SpreadCalculator().buySpreadMinor(stock, midMinor);
-    final base = midMinor + spread;
+    final base = (BigInt.from(midMinor) + BigInt.from(spread)).toInt();
     final unit = const SlippageCalculator().apply(
       stock: stock,
       baseMinor: base,
       quantity: quantity,
     );
-    final gross = quantity * unit;
+    final gross = BigInt.from(quantity) * BigInt.from(unit);
     return FillResult(
       quantity: quantity,
       unitMinor: unit,
-      feesMinor: const BrokerageFees().calculate(gross),
+      feesMinor: BrokerageFees(config: config).calculate(gross.toInt()),
     );
   }
 
@@ -46,17 +51,18 @@ class FillCalculator {
     required int quantity,
   }) {
     final spread = const SpreadCalculator().sellSpreadMinor(stock, midMinor);
-    final base = midMinor - spread;
+    final base = (BigInt.from(midMinor) - BigInt.from(spread)).toInt();
     final unit = const SlippageCalculator().apply(
       stock: stock,
       baseMinor: base,
       quantity: quantity,
+      isBuy: false,
     );
-    final gross = quantity * unit;
+    final gross = BigInt.from(quantity) * BigInt.from(unit);
     return FillResult(
       quantity: quantity,
       unitMinor: unit,
-      feesMinor: const BrokerageFees().calculate(gross),
+      feesMinor: BrokerageFees(config: config).calculate(gross.toInt()),
     );
   }
 }

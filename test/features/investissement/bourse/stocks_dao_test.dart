@@ -10,6 +10,9 @@ import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
 import 'package:solaris/features/investissement/bourse/data/stocks_dao.dart';
+import 'package:solaris/features/investissement/bourse/data/stocks_repository_impl.dart';
+import 'package:solaris/features/investissement/bourse/rules/dividends/dividend_schedule.dart';
+import 'package:solaris/features/investissement/bourse/rules/dividends/ex_dividend_adjuster.dart';
 import 'package:solaris/features/investissement/bourse/rules/execution/fill_calculator.dart';
 import 'package:solaris/features/investissement/bourse/rules/pricing/stock_market_config.dart';
 
@@ -103,6 +106,126 @@ void main() {
       hasLength(config.retention1h),
     );
   });
+
+  test(
+    'la variation 24 h utilise la bougie la plus proche du tick cible',
+    () async {
+      const quoteConfig = StockMarketConfig(
+        tickSeconds: 60,
+        initialHistoryDays: 2,
+        retention5m: 288,
+        retention1h: 3,
+        retention1d: 2,
+      );
+      await dao.initializeMarket([stock], quoteConfig);
+      await database.update('game_profile', {
+        'current_tick': 5000,
+      }, where: 'id = 1');
+      await database.update(
+        'market_state',
+        {'price_minor': 2000000, 'tick': 5000},
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+      await database.delete(
+        'stock_candles',
+        where: "ticker = ? AND timeframe = '5m'",
+        whereArgs: [stock.ticker],
+      );
+      for (final (tick, close) in [
+        (1000, 500000),
+        (3558, 1000000),
+        (3562, 1500000),
+        (4900, 1900000),
+      ]) {
+        await database.insert('stock_candles', {
+          'ticker': stock.ticker,
+          'timeframe': '5m',
+          'bucket_start_tick': tick,
+          'open_minor': close,
+          'high_minor': close,
+          'low_minor': close,
+          'close_minor': close,
+          'volume': 1,
+        });
+      }
+
+      final quote = (await StocksRepositoryImpl(
+        catalog: [stock],
+        config: quoteConfig,
+        dao: dao,
+      ).getQuotes()).single;
+
+      expect(quote.change24hBps, 10000);
+    },
+  );
+
+  test(
+    'la variation 24 h reprend la bougie la plus ancienne si récente',
+    () async {
+      const quoteConfig = StockMarketConfig(
+        tickSeconds: 60,
+        initialHistoryDays: 2,
+        retention5m: 288,
+        retention1h: 3,
+        retention1d: 2,
+      );
+      await dao.initializeMarket([stock], quoteConfig);
+      await database.update('game_profile', {
+        'current_tick': 500,
+      }, where: 'id = 1');
+      await database.update(
+        'market_state',
+        {'price_minor': 2000000, 'tick': 500},
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+      await database.delete(
+        'stock_candles',
+        where: "ticker = ? AND timeframe = '5m'",
+        whereArgs: [stock.ticker],
+      );
+      for (final (tick, close) in [
+        (1, 1000000),
+        (250, 1500000),
+        (500, 1900000),
+      ]) {
+        await database.insert('stock_candles', {
+          'ticker': stock.ticker,
+          'timeframe': '5m',
+          'bucket_start_tick': tick,
+          'open_minor': close,
+          'high_minor': close,
+          'low_minor': close,
+          'close_minor': close,
+          'volume': 1,
+        });
+      }
+
+      final quote = (await StocksRepositoryImpl(
+        catalog: [stock],
+        config: quoteConfig,
+        dao: dao,
+      ).getQuotes()).single;
+
+      expect(quote.change24hBps, 10000);
+    },
+  );
+
+  test(
+    'les règles de dividende déterminent le paiement et le prix ex-dividende',
+    () {
+      const schedule = DividendSchedule();
+      const adjuster = ExDividendAdjuster();
+
+      expect(schedule.isEntitlementTick(179), isTrue);
+      expect(schedule.isPaymentTick(180), isTrue);
+      expect(schedule.isPaymentTick(179), isFalse);
+      expect(adjuster.dividendPerShareMinor(1000000, 1000), 25000);
+      expect(adjuster.adjustByDividend(1000000, 25000), 975000);
+      expect(adjuster.adjustByDividend(100, 1000), 1);
+    },
+  );
 
   test('persists and removes stock favorites in SQLite', () async {
     expect(await dao.isFavorite(stock.ticker), isFalse);

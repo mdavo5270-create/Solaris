@@ -31,26 +31,38 @@ class PricePipeline implements PriceStepper {
       MarketVolatility.extreme => 28,
     };
     final volatilityBps =
-        config.baseVolatilityBps +
-        stock.betaBps * config.betaVolatilityScale ~/ 100 +
-        volatilityClassBps;
-    final randomMoveBps = noiseBps * volatilityBps ~/ 10000;
+        BigInt.from(config.baseVolatilityBps) +
+        BigInt.from(stock.betaBps) *
+            BigInt.from(config.betaVolatilityScale) ~/
+            BigInt.from(100) +
+        BigInt.from(volatilityClassBps);
+    final randomMoveBps =
+        BigInt.from(noiseBps) * volatilityBps ~/ BigInt.from(10000);
     final macroBps = switch (regime) {
       MacroRegime.recession => -2,
       MacroRegime.stable => 0,
       MacroRegime.expansion => 2,
       MacroRegime.inflation => -1,
     };
-    final betaAdjustedMacroBps = macroBps * stock.betaBps ~/ 100;
+    final betaAdjustedMacroBps =
+        BigInt.from(macroBps) * BigInt.from(stock.betaBps) ~/ BigInt.from(100);
+    final totalMoveBps = randomMoveBps + betaAdjustedMacroBps;
     var proposed =
-        currentPriceMinor +
-        currentPriceMinor * (randomMoveBps + betaAdjustedMacroBps) ~/ 10000;
+        (BigInt.from(currentPriceMinor) +
+                BigInt.from(currentPriceMinor) *
+                    totalMoveBps ~/
+                    BigInt.from(10000))
+            .toInt();
     final reverted = const MeanReversion().apply(
       currentMinor: currentPriceMinor,
       fairValueMinor: stock.initialPriceMinor,
       strengthBps: config.meanReversionBps,
     );
-    proposed += reverted - currentPriceMinor;
+    proposed =
+        (BigInt.from(proposed) +
+                BigInt.from(reverted) -
+                BigInt.from(currentPriceMinor))
+            .toInt();
     if (config.rareJumpChancePerMillion > 0 &&
         random.next(seed: seed, ticker: '${stock.ticker}:jump', tick: tick) %
                 1000000 <
@@ -74,7 +86,13 @@ class PricePipeline implements PriceStepper {
               0
           ? -1
           : 1;
-      proposed += proposed * jumpBps * direction ~/ 10000;
+      proposed =
+          (BigInt.from(proposed) +
+                  BigInt.from(proposed) *
+                      BigInt.from(jumpBps) *
+                      BigInt.from(direction) ~/
+                      BigInt.from(10000))
+              .toInt();
     }
     proposed = const CircuitBreaker().apply(
       currentMinor: currentPriceMinor,

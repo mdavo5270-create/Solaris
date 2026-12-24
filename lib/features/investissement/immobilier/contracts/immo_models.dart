@@ -35,11 +35,14 @@ class OwnedProperty {
   final Set<UpgradeType> upgrades;
   final int upgradeSpendMinor;
 
-  int get valueMinor => propertyValueMinor(purchasePriceMinor, upgrades);
+  int get valueMinor => propertyValueMinor(property.priceMinor, upgrades);
 
   /// Gain net : valeur actuelle moins tout ce qui a été investi.
   int get capitalGainMinor =>
-      valueMinor - purchasePriceMinor - upgradeSpendMinor;
+      (BigInt.from(valueMinor) -
+              BigInt.from(purchasePriceMinor) -
+              BigInt.from(upgradeSpendMinor))
+          .toInt();
 }
 
 class ImmoSnapshot {

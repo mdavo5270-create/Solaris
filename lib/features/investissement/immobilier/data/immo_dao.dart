@@ -130,9 +130,17 @@ class ImmoDao implements ImmoRepository {
     if (!await _debit(txn, marketPrice)) {
       return ImmoResult.insufficientFunds;
     }
+    if (retained.isNotEmpty) {
+      await txn.update(
+        'property_upgrades',
+        {'cost_minor': 0},
+        where: 'property_id = ?',
+        whereArgs: [propertyId],
+      );
+    }
     await txn.insert('owned_properties', {
       'property_id': propertyId,
-      'purchase_price_minor': property.priceMinor,
+      'purchase_price_minor': marketPrice,
       'purchased_at': now,
       'rent_anchor_at': now,
     });
@@ -146,13 +154,14 @@ class ImmoDao implements ImmoRepository {
     txn,
     now,
   ) async {
+    final property = _find(propertyId);
     final type = UpgradeType.byId(upgradeId);
     final owned = await txn.query(
       'owned_properties',
       where: 'property_id = ?',
       whereArgs: [propertyId],
     );
-    if (type == null) return ImmoResult.unknownProperty;
+    if (type == null || property == null) return ImmoResult.unknownProperty;
     if (owned.isEmpty) return ImmoResult.notOwned;
     final done = await txn.query(
       'property_upgrades',
@@ -164,7 +173,7 @@ class ImmoDao implements ImmoRepository {
     final cardId = profile['selected_card_id']! as String;
     final equipped = await _equippedBadges(txn, cardId);
     final cost = type.costMinor(
-      owned.single['purchase_price_minor']! as int,
+      property.priceMinor,
       discountBps: badgeUpgradeDiscountBps(equipped),
     );
     if (!await _debit(txn, cost)) return ImmoResult.insufficientFunds;

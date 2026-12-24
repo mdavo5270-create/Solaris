@@ -7,6 +7,8 @@ import '../../../wallet/rules/wallet_card_rules.dart';
 import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../rules/execution/fill_calculator.dart';
+import '../rules/dividends/dividend_schedule.dart';
+import '../rules/dividends/ex_dividend_adjuster.dart';
 import '../rules/pricing/deterministic_random.dart';
 import '../rules/pricing/price_pipeline.dart';
 import '../rules/pricing/stock_market_config.dart';
@@ -175,6 +177,36 @@ AND candle.bucket_start_tick = baseline.first_bucket
 WHERE candle.timeframe = ?
 ''',
       [timeframe, timeframe],
+    );
+    return {
+      for (final row in rows)
+        row['ticker'] as String: row['close_minor'] as int,
+    };
+  }
+
+  Future<Map<String, int>> getClosestCandleClosePrices(
+    String timeframe,
+    int targetTick,
+  ) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      '''
+SELECT candle.ticker, candle.close_minor
+FROM stock_candles AS candle
+WHERE candle.timeframe = ?
+  AND candle.bucket_start_tick = (
+    SELECT candidate.bucket_start_tick
+    FROM stock_candles AS candidate
+    WHERE candidate.ticker = candle.ticker
+      AND candidate.timeframe = candle.timeframe
+    ORDER BY ABS(candidate.bucket_start_tick - ?),
+      CASE WHEN candidate.bucket_start_tick <= ? THEN 0 ELSE 1 END,
+      candidate.bucket_start_tick ASC
+    LIMIT 1
+  )
+GROUP BY candle.ticker
+''',
+      [timeframe, targetTick, targetTick],
     );
     return {
       for (final row in rows)
@@ -464,17 +496,19 @@ WHERE candle.timeframe = ?
     final previousAverage = position?['average_cost_minor'] as int? ?? 0;
     final totalQuantity = previousQuantity + quantity;
     final averageCost =
-        (previousAverage * previousQuantity + fill.totalMinor) ~/ totalQuantity;
+        (BigInt.from(previousAverage) * BigInt.from(previousQuantity) +
+            BigInt.from(fill.totalMinor)) ~/
+        BigInt.from(totalQuantity);
     if (position == null) {
       await txn.insert('stock_positions', {
         'ticker': stock.ticker,
         'quantity': totalQuantity,
-        'average_cost_minor': averageCost,
+        'average_cost_minor': averageCost.toInt(),
       });
     } else {
       await txn.update(
         'stock_positions',
-        {'quantity': totalQuantity, 'average_cost_minor': averageCost},
+        {'quantity': totalQuantity, 'average_cost_minor': averageCost.toInt()},
         where: 'ticker = ?',
         whereArgs: [stock.ticker],
       );
@@ -682,19 +716,31 @@ WHERE candle.timeframe = ?
         rows.add(candle);
         previousClose = close;
       }
-      final divisor = prices.last;
+      final divisor = BigInt.from(prices.last);
       final batch = txn.batch();
       for (final row in rows) {
         batch.insert('stock_candles', {
           ...row,
           'open_minor':
-              (row['open_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+              (BigInt.from(row['open_minor'] as int) *
+                      BigInt.from(stock.initialPriceMinor) ~/
+                      divisor)
+                  .toInt(),
           'high_minor':
-              (row['high_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+              (BigInt.from(row['high_minor'] as int) *
+                      BigInt.from(stock.initialPriceMinor) ~/
+                      divisor)
+                  .toInt(),
           'low_minor':
-              (row['low_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+              (BigInt.from(row['low_minor'] as int) *
+                      BigInt.from(stock.initialPriceMinor) ~/
+                      divisor)
+                  .toInt(),
           'close_minor':
-              (row['close_minor'] as int) * stock.initialPriceMinor ~/ divisor,
+              (BigInt.from(row['close_minor'] as int) *
+                      BigInt.from(stock.initialPriceMinor) ~/
+                      divisor)
+                  .toInt(),
         });
       }
       await batch.commit(noResult: true);
@@ -722,24 +768,31 @@ WHERE candle.timeframe = ?
     final top = openMinor > closeMinor ? openMinor : closeMinor;
     final bottom = openMinor < closeMinor ? openMinor : closeMinor;
     final volume =
-        stock.floatShares *
-        (1 +
-            random.next(
-                  seed: worldSeed,
-                  ticker: '${stock.ticker}:$ticker:volume',
-                  tick: tick,
-                ) %
-                10) ~/
-        100000;
+        BigInt.from(stock.floatShares) *
+        BigInt.from(
+          1 +
+              random.next(
+                    seed: worldSeed,
+                    ticker: '${stock.ticker}:$ticker:volume',
+                    tick: tick,
+                  ) %
+                  10,
+        ) ~/
+        BigInt.from(100000);
+    final highAdjustment =
+        BigInt.from(top) * BigInt.from(wickBps) ~/ BigInt.from(10000);
+    final lowAdjustment =
+        BigInt.from(bottom) * BigInt.from(wickBps) ~/ BigInt.from(10000);
+    final lowMinor = BigInt.from(bottom) - lowAdjustment;
     return {
       'ticker': stock.ticker,
       'timeframe': ticker,
       'bucket_start_tick': bucketStart,
       'open_minor': openMinor,
-      'high_minor': top + top * wickBps ~/ 10000,
-      'low_minor': (bottom - bottom * wickBps ~/ 10000).clamp(1, bottom),
+      'high_minor': (BigInt.from(top) + highAdjustment).toInt(),
+      'low_minor': (lowMinor < BigInt.one ? BigInt.one : lowMinor).toInt(),
       'close_minor': closeMinor,
-      'volume': volume < 1 ? 1 : volume,
+      'volume': volume < BigInt.one ? 1 : volume.toInt(),
     };
   }
 
@@ -814,6 +867,8 @@ WHERE candle.timeframe = ?
 
     const random = DeterministicRandom();
     final pipeline = PricePipeline(config: config);
+    const dividendSchedule = DividendSchedule();
+    const exDividendAdjuster = ExDividendAdjuster();
     const ticksPerWriteBatch = 24;
     var batch = txn.batch();
     var dividendTotal = 0;
@@ -854,8 +909,12 @@ WHERE candle.timeframe = ?
           seed: worldSeed,
           regime: _regimeAt(worldSeed, tick, config),
         );
-        if (tick % 180 == 179 && stock.dividendYieldBps > 0) {
-          final perShareMinor = newPrice * stock.dividendYieldBps ~/ 40000;
+        if (dividendSchedule.isEntitlementTick(tick) &&
+            stock.dividendYieldBps > 0) {
+          final perShareMinor = exDividendAdjuster.dividendPerShareMinor(
+            newPrice,
+            stock.dividendYieldBps,
+          );
           if (perShareMinor > 0) {
             final shares = positions[stock.ticker] ?? 0;
             if (shares > 0) {
@@ -876,10 +935,10 @@ WHERE candle.timeframe = ?
             }
           }
         }
-        final dueEntitlement = tick % 180 == 0
+        final dueEntitlement = dividendSchedule.isPaymentTick(tick)
             ? entitlements[_entitlementKey(stock.ticker, tick)]
             : null;
-        if (tick % 180 == 0) {
+        if (dividendSchedule.isPaymentTick(tick)) {
           final key = _entitlementKey(stock.ticker, tick);
           final entitlement = entitlements.remove(key);
           if (entitlement != null) {
@@ -908,12 +967,19 @@ WHERE candle.timeframe = ?
             );
           }
         }
-        if (tick % 180 == 0 && stock.dividendYieldBps > 0) {
+        if (dividendSchedule.isPaymentTick(tick) &&
+            stock.dividendYieldBps > 0) {
           final exDividendMinor =
               dueEntitlement?.perShareMinor ??
-              oldPrice * stock.dividendYieldBps ~/ 40000;
+              exDividendAdjuster.dividendPerShareMinor(
+                oldPrice,
+                stock.dividendYieldBps,
+              );
           if (exDividendMinor > 0) {
-            newPrice = (newPrice - exDividendMinor).clamp(1, newPrice);
+            newPrice = exDividendAdjuster.adjustByDividend(
+              newPrice,
+              exDividendMinor,
+            );
           }
         }
         state.priceMinor = newPrice;
@@ -1003,22 +1069,29 @@ WHERE candle.timeframe = ?
       final top = openPrice > closePrice ? openPrice : closePrice;
       final bottom = openPrice < closePrice ? openPrice : closePrice;
       final volume =
-          stock.floatShares *
-          (1 +
-              random.next(
-                    seed: worldSeed,
-                    ticker: '${stock.ticker}:${resolution.name}:volume',
-                    tick: tick,
-                  ) %
-                  10) ~/
-          100000;
+          BigInt.from(stock.floatShares) *
+          BigInt.from(
+            1 +
+                random.next(
+                      seed: worldSeed,
+                      ticker: '${stock.ticker}:${resolution.name}:volume',
+                      tick: tick,
+                    ) %
+                    10,
+          ) ~/
+          BigInt.from(100000);
+      final highAdjustment =
+          BigInt.from(top) * BigInt.from(wickBps) ~/ BigInt.from(10000);
+      final lowAdjustment =
+          BigInt.from(bottom) * BigInt.from(wickBps) ~/ BigInt.from(10000);
+      final lowMinor = BigInt.from(bottom) - lowAdjustment;
       candle = _CandleState(
         bucketStartTick: bucketStart,
         openMinor: openPrice,
-        highMinor: top + top * wickBps ~/ 10000,
-        lowMinor: (bottom - bottom * wickBps ~/ 10000).clamp(1, bottom),
+        highMinor: (BigInt.from(top) + highAdjustment).toInt(),
+        lowMinor: (lowMinor < BigInt.one ? BigInt.one : lowMinor).toInt(),
         closeMinor: closePrice,
-        volume: volume < 1 ? 1 : volume,
+        volume: volume < BigInt.one ? 1 : volume.toInt(),
       );
       candles[key] = candle;
       batch.insert('stock_candles', {
@@ -1042,16 +1115,21 @@ WHERE candle.timeframe = ?
         : closePrice;
     candle.closeMinor = closePrice;
     final volume =
-        stock.floatShares *
-        (1 +
-            random.next(
-                  seed: worldSeed,
-                  ticker: '${stock.ticker}:${resolution.name}:volume',
-                  tick: tick,
-                ) %
-                10) ~/
-        100000;
-    candle.volume += volume < 1 ? 1 : volume;
+        BigInt.from(stock.floatShares) *
+        BigInt.from(
+          1 +
+              random.next(
+                    seed: worldSeed,
+                    ticker: '${stock.ticker}:${resolution.name}:volume',
+                    tick: tick,
+                  ) %
+                  10,
+        ) ~/
+        BigInt.from(100000);
+    candle.volume =
+        (BigInt.from(candle.volume) +
+                (volume < BigInt.one ? BigInt.one : volume))
+            .toInt();
     batch.update(
       'stock_candles',
       {

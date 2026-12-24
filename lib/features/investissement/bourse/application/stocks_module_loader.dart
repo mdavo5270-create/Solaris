@@ -13,7 +13,9 @@ class StocksModuleLoader {
     final config = await const StockMarketConfigLoader().load();
     final repository = StocksRepositoryImpl(catalog: catalog, config: config);
     await repository.initializeMarket(config);
-    final providers = StocksProviders(StocksApiImpl(repository));
+    final providers = StocksProviders(
+      StocksApiImpl(repository, config: config),
+    );
     final catchup = OfflineCatchupService(
       repository: repository,
       config: config,

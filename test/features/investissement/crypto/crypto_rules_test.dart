@@ -6,6 +6,7 @@ import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_catalog_loader.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_definition.dart';
 import 'package:solaris/features/investissement/crypto/data/crypto_dao.dart';
+import 'package:solaris/features/investissement/crypto/rules/execution/crypto_fees.dart';
 import 'package:solaris/features/investissement/crypto/rules/execution/crypto_order_validator.dart';
 import 'package:solaris/features/investissement/crypto/rules/pricing/crypto_candles_builder.dart';
 import 'package:solaris/features/investissement/crypto/rules/pricing/crypto_price_engine.dart';
@@ -15,6 +16,15 @@ import 'package:solaris/features/investissement/crypto/ui/screens/crypto_detail_
 import 'crypto_test_support.dart';
 
 void main() {
+  test('les frais restent exacts sur un gros sous-total', () {
+    const subtotalMinor = 9007199254740991;
+    final expected =
+        (BigInt.from(subtotalMinor) * BigInt.from(99) + BigInt.from(9999)) ~/
+        BigInt.from(10000);
+
+    expect(const CryptoFees().fee(subtotalMinor, 99), expected.toInt());
+  });
+
   group('1. Déterminisme', () {
     test('60 pas par heure et régimes de marché multi-jours déterministes', () {
       expect(CryptoPriceEngine.stepsPerHour, 60);
@@ -146,7 +156,7 @@ void main() {
       final lock = await h.service.lockQuote('BTC');
       final result = await h.service.buy(lock, 5000);
       expect(result.failure, CryptoFailure.insufficientFunds);
-      expect(result.missingMinor, greaterThan(4000));
+      expect(result.missingMinor, 4000);
       expect((await h.service.snapshot()).cryptoMinor, 1000);
     });
 
@@ -206,6 +216,26 @@ void main() {
       final snapshot = await h.service.snapshot();
       expect(snapshot.quote('ETH').heldUnits, units);
       expect(snapshot.cryptoMinor, depositMinor - order.totalMinor);
+    },
+  );
+
+  test(
+    'un achat par montant incluant tout le solde réussit sans dépasser le budget',
+    () async {
+      const budgetMinor = 1000000;
+      final h = await openHarness(checking: budgetMinor);
+      await h.service.snapshot();
+      expect((await h.service.deposit(budgetMinor)).isSuccess, isTrue);
+      final lock = await h.service.lockQuote('USDT');
+      final order = h.service.previewBuy(lock, budgetMinor);
+
+      expect(order.units, greaterThan(0));
+      expect(order.totalMinor, lessThanOrEqualTo(budgetMinor));
+      expect((await h.service.buy(lock, budgetMinor)).isSuccess, isTrue);
+      expect(
+        (await h.service.snapshot()).cryptoMinor,
+        budgetMinor - order.totalMinor,
+      );
     },
   );
 

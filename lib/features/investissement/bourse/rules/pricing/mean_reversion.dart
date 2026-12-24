@@ -6,7 +6,9 @@ class MeanReversion {
     required int fairValueMinor,
     required int strengthBps,
   }) {
-    final distance = fairValueMinor - currentMinor;
-    return currentMinor + (distance * strengthBps ~/ 10000);
+    final distance = BigInt.from(fairValueMinor) - BigInt.from(currentMinor);
+    return (BigInt.from(currentMinor) +
+            distance * BigInt.from(strengthBps) ~/ BigInt.from(10000))
+        .toInt();
   }
 }

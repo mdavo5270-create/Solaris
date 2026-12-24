@@ -93,7 +93,12 @@ class StocksRepositoryImpl implements StocksRepository {
   Future<List<StockQuote>> getQuotes() async {
     final prices = await dao.getMarketPrices(catalog, config);
     final availableShares = await dao.getAvailableShares();
-    final openingPrices = await dao.getFirstCandleClosePrices('5m');
+    final currentTick = await dao.getCurrentTick();
+    final ticksPerDay = 24 * 3600 ~/ config.tickSeconds;
+    final openingPrices = await dao.getClosestCandleClosePrices(
+      '5m',
+      currentTick - ticksPerDay,
+    );
     return [
       for (final stock in catalog)
         StockQuote(
@@ -148,6 +153,9 @@ class StocksRepositoryImpl implements StocksRepository {
 
   int _change24hBps(int currentPrice, int? openingPrice) {
     if (openingPrice == null || openingPrice <= 0) return 0;
-    return (currentPrice - openingPrice) * 10000 ~/ openingPrice;
+    return ((BigInt.from(currentPrice) - BigInt.from(openingPrice)) *
+            BigInt.from(10000) ~/
+            BigInt.from(openingPrice))
+        .toInt();
   }
 }

@@ -11,6 +11,6 @@ class BrokerageFees {
         BigInt.from(grossMinor) *
         BigInt.from(config.brokerageFeeBps) ~/
         BigInt.from(10000);
-    return config.brokerageFixedMinor + percentage.toInt();
+    return (BigInt.from(config.brokerageFixedMinor) + percentage).toInt();
   }
 }

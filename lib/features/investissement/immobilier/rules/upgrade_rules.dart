@@ -1,6 +1,7 @@
 import 'immo_math.dart';
 
 const int saleFeeBps = 1200;
+const int minSaleFeeBps = 400;
 
 enum UpgradeType {
   paint('paint', 'Peinture neuve', 200, 300),
@@ -43,12 +44,12 @@ int propertyValueMinor(int basePriceMinor, Iterable<UpgradeType> done) => done
     .toSet()
     .fold(basePriceMinor, (sum, type) => sum + type.gainMinor(basePriceMinor));
 
-int effectiveSaleFeeBps({int feeDiscountBps = 0}) =>
-    feeDiscountBps >= saleFeeBps
-    ? 0
-    : feeDiscountBps < 0
-    ? saleFeeBps
-    : saleFeeBps - feeDiscountBps;
+int effectiveSaleFeeBps({int feeDiscountBps = 0}) {
+  final discountedFee = BigInt.from(saleFeeBps) - BigInt.from(feeDiscountBps);
+  if (discountedFee < BigInt.from(minSaleFeeBps)) return minSaleFeeBps;
+  if (discountedFee > BigInt.from(saleFeeBps)) return saleFeeBps;
+  return discountedFee.toInt();
+}
 
 int saleProceedsMinor(int valueMinor, {int feeDiscountBps = 0}) =>
     valueMinor -

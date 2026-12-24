@@ -340,9 +340,21 @@ void main() {
 
     await fund(46350000);
     expect(await dao.buy('p16'), ImmoResult.done);
-    final repurchased = (await dao.load()).owned['p16']!;
+    final repurchasedSnapshot = await dao.load();
+    final repurchased = repurchasedSnapshot.owned['p16']!;
     expect(repurchased.upgrades, {UpgradeType.paint});
     expect(repurchased.valueMinor, 46350000);
+    expect(repurchased.purchasePriceMinor, 46350000);
+    expect(repurchased.upgradeSpendMinor, 0);
+    expect(repurchased.capitalGainMinor, 0);
+
+    await fund(2250000);
+    expect(await dao.upgrade('p16', 'kitchen'), ImmoResult.done);
+    final improvedAgain = (await dao.load()).owned['p16']!;
+    expect(improvedAgain.purchasePriceMinor, 46350000);
+    expect(improvedAgain.valueMinor, 49950000);
+    expect(improvedAgain.upgradeSpendMinor, 2250000);
+    expect(improvedAgain.capitalGainMinor, 1350000);
   });
 
   test(

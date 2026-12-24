@@ -14,7 +14,14 @@ class CryptoFees {
 
   int fee(int subtotalMinor, int bps) {
     if (subtotalMinor <= 0) return 0;
-    final fee = (subtotalMinor * bps + 9999) ~/ 10000;
-    return fee < 1 ? 1 : fee;
+    return feeBigInt(BigInt.from(subtotalMinor), bps).toInt();
+  }
+
+  BigInt feeBigInt(BigInt subtotalMinor, int bps) {
+    if (subtotalMinor <= BigInt.zero) return BigInt.zero;
+    final fee =
+        (subtotalMinor * BigInt.from(bps) + BigInt.from(9999)) ~/
+        BigInt.from(10000);
+    return fee < BigInt.one ? BigInt.one : fee;
   }
 }

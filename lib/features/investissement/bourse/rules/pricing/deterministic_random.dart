@@ -2,15 +2,18 @@ class DeterministicRandom {
   const DeterministicRandom();
 
   int next({required int seed, required String ticker, required int tick}) {
-    var value = seed & 0x7fffffff;
+    const mask = 0x7fffffff;
+    var value = BigInt.from(seed) & BigInt.from(mask);
     for (final rune in ticker.runes) {
-      value = ((value ^ rune) * 16777619) & 0x7fffffff;
+      value =
+          ((value ^ BigInt.from(rune)) * BigInt.from(16777619)) &
+          BigInt.from(mask);
     }
-    value ^= (tick * 747796405) & 0x7fffffff;
+    value ^= (BigInt.from(tick) * BigInt.from(747796405)) & BigInt.from(mask);
     value ^= value >> 16;
-    value = (value * 0x45d9f3b) & 0x7fffffff;
+    value = (value * BigInt.from(0x45d9f3b)) & BigInt.from(mask);
     value ^= value >> 16;
-    return value & 0x7fffffff;
+    return (value & BigInt.from(mask)).toInt();
   }
 
   int signedBps({

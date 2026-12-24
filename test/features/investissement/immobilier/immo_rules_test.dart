@@ -204,8 +204,10 @@ void main() {
       badgeSaleFeeDiscountBps({'district_master', 'skyscraper', 'empire'}),
       2300,
     );
+    expect(minSaleFeeBps, 400);
     expect(effectiveSaleFeeBps(feeDiscountBps: 500), 700);
-    expect(effectiveSaleFeeBps(feeDiscountBps: 2300), 0);
+    expect(effectiveSaleFeeBps(feeDiscountBps: 2300), minSaleFeeBps);
+    expect(saleProceedsMinor(10000000, feeDiscountBps: 2300), 9600000);
     expect(UpgradeType.paint.costMinor(10000000, discountBps: 200), 196000);
     expect(saleProceedsMinor(10000000, feeDiscountBps: 500), 9300000);
 

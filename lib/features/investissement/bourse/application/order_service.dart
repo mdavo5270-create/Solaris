@@ -2,12 +2,16 @@ import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../contracts/stocks_repository.dart';
 import '../rules/execution/fill_calculator.dart';
+import '../rules/pricing/stock_market_config.dart';
 
 class OrderService {
-  OrderService(this.repository);
+  OrderService(
+    this.repository, {
+    StockMarketConfig config = const StockMarketConfig(),
+  }) : _fillCalculator = FillCalculator(config: config);
 
   final StocksRepository repository;
-  final FillCalculator _fillCalculator = const FillCalculator();
+  final FillCalculator _fillCalculator;
 
   Future<OrderResult> buy(StockDefinition stock, int quantity) =>
       repository.buy(stock, quantity, _fillCalculator);

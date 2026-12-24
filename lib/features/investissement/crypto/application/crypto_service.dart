@@ -265,52 +265,27 @@ class CryptoService implements CryptoApi {
   @override
   CryptoOrder previewBuy(QuoteLock lock, int amountMinor) {
     final asset = catalog.asset(lock.symbol);
-    var units = amountMinor <= 0
-        ? 0
-        : _calc.unitsFor(asset, amountMinor, lock.priceMinor);
-    var impactBps = _impactBps(units, lock.availableUnits);
-    var executionPriceMinor = _impactPrice(
-      lock.priceMinor,
-      impactBps,
-      buy: true,
-    );
-    units = amountMinor <= 0
-        ? 0
-        : _calc.unitsFor(asset, amountMinor, executionPriceMinor);
-    impactBps = _impactBps(units, lock.availableUnits);
-    executionPriceMinor = _impactPrice(lock.priceMinor, impactBps, buy: true);
-    final subtotal = _calc.cost(asset, units, executionPriceMinor);
-    final fees = _fees.fee(subtotal, lock.feeBps);
-    return CryptoOrder(
-      units: units,
-      subtotalMinor: subtotal,
-      feesMinor: fees,
-      totalMinor: subtotal + fees,
-      executionPriceMinor: executionPriceMinor,
-      impactBps: impactBps,
-    );
+    if (amountMinor <= 0) return _buyOrderForUnits(lock, asset, 0);
+
+    var low = 0;
+    var high = _calc.unitsFor(asset, amountMinor, lock.priceMinor);
+    final budget = BigInt.from(amountMinor);
+    while (low < high) {
+      final units = low + (high - low + 1) ~/ 2;
+      if (_buyTotalMinor(lock, asset, units) <= budget) {
+        low = units;
+      } else {
+        high = units - 1;
+      }
+    }
+    return _buyOrderForUnits(lock, asset, low);
   }
 
   @override
   CryptoOrder previewBuyUnits(QuoteLock lock, int units) {
     final asset = catalog.asset(lock.symbol);
     final safeUnits = units > 0 ? units : 0;
-    final impactBps = _impactBps(safeUnits, lock.availableUnits);
-    final executionPriceMinor = _impactPrice(
-      lock.priceMinor,
-      impactBps,
-      buy: true,
-    );
-    final subtotal = _calc.cost(asset, safeUnits, executionPriceMinor);
-    final fees = _fees.fee(subtotal, lock.feeBps);
-    return CryptoOrder(
-      units: safeUnits,
-      subtotalMinor: subtotal,
-      feesMinor: fees,
-      totalMinor: subtotal + fees,
-      executionPriceMinor: executionPriceMinor,
-      impactBps: impactBps,
-    );
+    return _buyOrderForUnits(lock, asset, safeUnits);
   }
 
   @override
@@ -330,7 +305,7 @@ class CryptoService implements CryptoApi {
       units: units,
       subtotalMinor: gross,
       feesMinor: fees,
-      totalMinor: gross - fees,
+      totalMinor: (BigInt.from(gross) - BigInt.from(fees)).toInt(),
       executionPriceMinor: executionPriceMinor,
       impactBps: impactBps,
     );
@@ -342,6 +317,43 @@ class CryptoService implements CryptoApi {
     final impact =
         BigInt.from(units) * BigInt.from(1000) ~/ BigInt.from(availableUnits);
     return impact.toInt().clamp(0, _maxImpactBps).toInt();
+  }
+
+  CryptoOrder _buyOrderForUnits(QuoteLock lock, CryptoAsset asset, int units) {
+    final impactBps = _impactBps(units, lock.availableUnits);
+    final executionPriceMinor = _impactPrice(
+      lock.priceMinor,
+      impactBps,
+      buy: true,
+    );
+    final subtotal = _buySubtotal(asset, units, executionPriceMinor);
+    final fees = _fees.feeBigInt(subtotal, lock.feeBps);
+    return CryptoOrder(
+      units: units,
+      subtotalMinor: subtotal.toInt(),
+      feesMinor: fees.toInt(),
+      totalMinor: (subtotal + fees).toInt(),
+      executionPriceMinor: executionPriceMinor,
+      impactBps: impactBps,
+    );
+  }
+
+  BigInt _buyTotalMinor(QuoteLock lock, CryptoAsset asset, int units) {
+    final impactBps = _impactBps(units, lock.availableUnits);
+    final executionPriceMinor = _impactPrice(
+      lock.priceMinor,
+      impactBps,
+      buy: true,
+    );
+    final subtotal = _buySubtotal(asset, units, executionPriceMinor);
+    return subtotal + _fees.feeBigInt(subtotal, lock.feeBps);
+  }
+
+  BigInt _buySubtotal(CryptoAsset asset, int units, int priceMinor) {
+    if (units <= 0) return BigInt.zero;
+    final raw = BigInt.from(units) * BigInt.from(priceMinor);
+    final unitsPerPrice = asset.unitsPerPrice;
+    return (raw + unitsPerPrice - BigInt.one) ~/ unitsPerPrice;
   }
 
   int _impactPrice(int priceMinor, int impactBps, {required bool buy}) {
