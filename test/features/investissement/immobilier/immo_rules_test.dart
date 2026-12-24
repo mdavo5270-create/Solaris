@@ -28,12 +28,12 @@ void main() {
     expect(monthlyRentMinor(catalog[76].priceMinor), 7500000000);
   });
 
-  test('Silver +3 %, puis +4,5 % avec le badge Bailleur', () {
+  test('bonus propre à la carte et bonus des badges équipés', () {
     final silver = ImmoCard.byId('silver');
-    expect(silver.effectiveBonusBps({}), 300);
-    expect(silver.effectiveBonusBps({'landlord'}), 450);
+    expect(silver.rentBonusBps, 300);
+    expect(badgeRentBonusBps({'landlord'}), 100);
     expect(monthlyRentMinor(45000000, bonusBps: 300), 231750);
-    expect(monthlyRentMinor(45000000, bonusBps: 450), 235125);
+    expect(monthlyRentMinor(45000000, bonusBps: 400), 234000);
   });
 
   test('les 7 améliorations restent exactes sur 15 milliards', () {
@@ -77,9 +77,13 @@ void main() {
     expect(netWithUpgrades, lessThan(price + improvementCost));
   });
 
-  test('10 cartes, 10 badges, progression croissante', () {
+  test('10 cartes, 10 badges et leurs emplacements de badges', () {
     expect(ImmoCard.cards, hasLength(10));
     expect(ImmoBadge.badges, hasLength(10));
+    expect(
+      ImmoCard.cards.map((card) => card.maxBadgeSlots),
+      List.generate(10, (index) => index + 1),
+    );
     for (var i = 1; i < ImmoCard.cards.length; i++) {
       expect(
         ImmoCard.cards[i].rentBonusBps,
@@ -92,6 +96,140 @@ void main() {
     expect(isCardUnlocked(ImmoCard.byId('platinum'), {}), isFalse);
   });
 
+  test('conditions des 10 badges, effets et plafond de loyer', () {
+    expect(ImmoBadge.badges.map((badge) => badge.ownedTier), [
+      null,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      null,
+      null,
+    ]);
+    expect(ImmoBadge.badges.map((badge) => badge.minOwned), [
+      1,
+      12,
+      13,
+      13,
+      12,
+      11,
+      9,
+      7,
+      50,
+      77,
+    ]);
+    expect(ImmoBadge.badges.map((badge) => badge.minUpgrades), [
+      0,
+      0,
+      10,
+      25,
+      50,
+      80,
+      120,
+      0,
+      200,
+      300,
+    ]);
+    expect(ImmoBadge.badges.map((badge) => badge.minPropertyValueMinor), [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      empirePropertyValueMinor,
+      0,
+    ]);
+    const completeState = BadgeProgressState(
+      ownedByTier: {1: 12, 2: 13, 3: 13, 4: 12, 5: 11, 6: 9, 7: 7},
+      totalOwned: 77,
+      totalUpgrades: 300,
+      propertyValueMinor: empirePropertyValueMinor,
+    );
+    expect(
+      ImmoBadge.badges.every((badge) => badge.isEarned(completeState)),
+      isTrue,
+    );
+    expect(ImmoBadge.badges.map((badge) => badge.rentBonusBps), [
+      50,
+      100,
+      100,
+      100,
+      150,
+      150,
+      150,
+      200,
+      200,
+      300,
+    ]);
+    expect(ImmoBadge.badges.map((badge) => badge.upgradeDiscountBps), [
+      0,
+      0,
+      0,
+      200,
+      400,
+      0,
+      600,
+      0,
+      0,
+      0,
+    ]);
+    expect(ImmoBadge.badges.map((badge) => badge.saleFeeDiscountBps), [
+      0,
+      0,
+      0,
+      0,
+      0,
+      500,
+      0,
+      800,
+      1000,
+      0,
+    ]);
+    expect(
+      badgeRentBonusBps(ImmoBadge.badges.map((badge) => badge.id)),
+      maxBadgeRentBonusBps,
+    );
+    expect(
+      monthlyRentMinor(100000000, bonusBps: 2500 + maxBadgeRentBonusBps),
+      700000,
+    );
+    expect(badgeUpgradeDiscountBps({'promoter', 'builder', 'tycoon'}), 1200);
+    expect(
+      badgeSaleFeeDiscountBps({'district_master', 'skyscraper', 'empire'}),
+      2300,
+    );
+    expect(effectiveSaleFeeBps(feeDiscountBps: 500), 700);
+    expect(effectiveSaleFeeBps(feeDiscountBps: 2300), 0);
+    expect(UpgradeType.paint.costMinor(10000000, discountBps: 200), 196000);
+    expect(saleProceedsMinor(10000000, feeDiscountBps: 500), 9300000);
+
+    final shortOnTierOne = BadgeProgressState(
+      ownedByTier: const {1: 11, 2: 13, 3: 13, 4: 12, 5: 11, 6: 9, 7: 7},
+      totalOwned: 76,
+      totalUpgrades: 300,
+      propertyValueMinor: empirePropertyValueMinor,
+    );
+    expect(ImmoBadge.byId('landlord').isEarned(shortOnTierOne), isFalse);
+    expect(
+      ImmoBadge.byId('landlord').progress(shortOnTierOne).metrics.single.label,
+      'Biens du Palier 1',
+    );
+
+    final shortOnEmpireValue = BadgeProgressState(
+      ownedByTier: completeState.ownedByTier,
+      totalOwned: 77,
+      totalUpgrades: 300,
+      propertyValueMinor: empirePropertyValueMinor - 1,
+    );
+    expect(ImmoBadge.byId('empire').isEarned(shortOnEmpireValue), isFalse);
+  });
+
   test('loyer périodique, rattrapage plafonné et recul d’horloge', () {
     expect(accrueRent(nowMs: rentPeriodMs - 1, anchorMs: 0).periods, 0);
     final two = accrueRent(nowMs: rentPeriodMs * 2 + 5, anchorMs: 0);
@@ -101,14 +239,31 @@ void main() {
     expect(accrueRent(nowMs: 0, anchorMs: rentPeriodMs).periods, 0);
   });
 
-  test('filtres et tris du marché', () {
-    expect(queryMarket(catalog, favorites: {}, tier: 7), hasLength(7));
+  test('7 groupes de marché libres avec les effectifs demandés', () {
+    expect(immoMarketGroups, hasLength(7));
+    expect(immoMarketGroups.map((group) => group.expectedCount), [
+      12,
+      13,
+      13,
+      12,
+      11,
+      9,
+      7,
+    ]);
     expect(
-      queryMarket(catalog, favorites: {'p16'}, favoritesOnly: true).single.id,
-      'p16',
+      immoMarketGroups.map(
+        (group) => propertiesForTier(catalog, group.tier).length,
+      ),
+      immoMarketGroups.map((group) => group.expectedCount),
     );
-    for (final sort in [MarketSort.priceDesc, MarketSort.rentDesc]) {
-      expect(queryMarket(catalog, favorites: {}, sort: sort).first.id, 'p77');
-    }
+    expect(immoMarketGroups.map((group) => group.title), [
+      'Palier 1 — Studios & débuts',
+      'Palier 2 — Appartements & villas',
+      'Palier 3 — Penthouses & prestige',
+      'Palier 4 — Hôtels particuliers & villas de stars',
+      'Palier 5 — Palais & châteaux',
+      'Palier 6 — Îles privées & tours',
+      'Palier 7 — Gratte-ciel',
+    ]);
   });
 }

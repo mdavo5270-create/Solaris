@@ -20,8 +20,15 @@ class OwnedPropertyScreen extends StatelessWidget {
   final String propertyId;
 
   Future<void> _sell(BuildContext context, OwnedProperty item) async {
-    final netProceeds = saleProceedsMinor(item.valueMinor);
+    final snapshot = controller.snapshot!;
+    final netProceeds = saleProceedsMinor(
+      item.valueMinor,
+      feeDiscountBps: snapshot.saleFeeDiscountBps,
+    );
     final saleFee = item.valueMinor - netProceeds;
+    final effectiveFeeBps = effectiveSaleFeeBps(
+      feeDiscountBps: snapshot.saleFeeDiscountBps,
+    );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -29,7 +36,8 @@ class OwnedPropertyScreen extends StatelessWidget {
         content: Text(
           'Vendre ${item.property.name} ?\n'
           'Valeur : ${formatLira(item.valueMinor)}\n'
-          'Frais de vente (12 %) : ${formatLira(saleFee)}\n'
+          'Frais de vente (${_percent(effectiveFeeBps)}) : '
+          '${formatLira(saleFee)}\n'
           'Montant net crédité : ${formatLira(netProceeds)}',
         ),
         actions: [
@@ -51,6 +59,8 @@ class OwnedPropertyScreen extends StatelessWidget {
     messenger.showSnackBar(SnackBar(content: Text(result.message)));
     if (result == ImmoResult.done) navigator.pop();
   }
+
+  String _percent(int bps) => '${bps ~/ 100},${(bps % 100) ~/ 10} %';
 
   @override
   Widget build(BuildContext context) => ImmoPage(

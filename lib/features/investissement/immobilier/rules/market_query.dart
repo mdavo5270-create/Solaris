@@ -1,38 +1,24 @@
 import '../catalog/property_definition.dart';
-import 'immo_math.dart';
 
-enum MarketSort {
-  priceAsc('Prix ↑'),
-  priceDesc('Prix ↓'),
-  rentDesc('Loyer ↓');
+class ImmoMarketGroup {
+  const ImmoMarketGroup(this.tier, this.title, this.expectedCount);
 
-  const MarketSort(this.label);
-
-  final String label;
+  final int tier;
+  final String title;
+  final int expectedCount;
 }
 
-/// Filtre Tout / Favoris / Palier puis tri.
-List<PropertyDefinition> queryMarket(
-  List<PropertyDefinition> catalog, {
-  required Set<String> favorites,
-  bool favoritesOnly = false,
-  int? tier,
-  MarketSort sort = MarketSort.priceAsc,
-}) {
-  final result = [
-    for (final property in catalog)
-      if ((!favoritesOnly || favorites.contains(property.id)) &&
-          (tier == null || property.tier == tier))
-        property,
-  ];
-  result.sort(
-    (a, b) => switch (sort) {
-      MarketSort.priceAsc => a.priceMinor.compareTo(b.priceMinor),
-      MarketSort.priceDesc => b.priceMinor.compareTo(a.priceMinor),
-      MarketSort.rentDesc => monthlyRentMinor(
-        b.priceMinor,
-      ).compareTo(monthlyRentMinor(a.priceMinor)),
-    },
-  );
-  return result;
-}
+const List<ImmoMarketGroup> immoMarketGroups = [
+  ImmoMarketGroup(1, 'Palier 1 — Studios & débuts', 12),
+  ImmoMarketGroup(2, 'Palier 2 — Appartements & villas', 13),
+  ImmoMarketGroup(3, 'Palier 3 — Penthouses & prestige', 13),
+  ImmoMarketGroup(4, 'Palier 4 — Hôtels particuliers & villas de stars', 12),
+  ImmoMarketGroup(5, 'Palier 5 — Palais & châteaux', 11),
+  ImmoMarketGroup(6, 'Palier 6 — Îles privées & tours', 9),
+  ImmoMarketGroup(7, 'Palier 7 — Gratte-ciel', 7),
+];
+
+List<PropertyDefinition> propertiesForTier(
+  List<PropertyDefinition> catalog,
+  int tier,
+) => catalog.where((property) => property.tier == tier).toList();

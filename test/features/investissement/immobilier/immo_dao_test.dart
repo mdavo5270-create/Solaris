@@ -10,9 +10,11 @@ import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
 import 'package:solaris/core/database/migrations/database_migration_v5.dart';
+import 'package:solaris/core/database/migrations/database_migration_v6.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/immobilier/contracts/immo_models.dart';
 import 'package:solaris/features/investissement/immobilier/data/immo_dao.dart';
+import 'package:solaris/features/investissement/immobilier/rules/badge_rules.dart';
 import 'package:solaris/features/investissement/immobilier/rules/rent_rules.dart';
 import 'package:solaris/features/investissement/immobilier/rules/upgrade_rules.dart';
 
@@ -26,6 +28,7 @@ void main() {
     DatabaseMigrationV3.statements,
     DatabaseMigrationV4.statements,
     DatabaseMigrationV5.statements,
+    DatabaseMigrationV6.statements,
   ];
   late Database database;
   late ImmoDao dao;
@@ -141,6 +144,42 @@ void main() {
     },
   );
 
+  test('la migration v5 vers v6 conserve les données immobilières', () async {
+    final directory = await Directory.systemTemp.createTemp('solaris_v6');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = p.join(directory.path, 'solaris.db');
+
+    var db = await open(path, 5);
+    await InitialData.seedIfNeeded(db);
+    final legacyDao = daoFor(db);
+    await legacyDao.initialize(catalog);
+    await db.update(
+      'bank_accounts',
+      {'balance_minor': 7654321},
+      where: 'id = ?',
+      whereArgs: [DatabaseConstants.accountImmobilier],
+    );
+    await db.insert('property_favorites', {'property_id': 'p01'});
+    await db.close();
+
+    db = await open(path, 6);
+    addTearDown(db.close);
+    expect(await db.query('immo_equipped_badges'), isEmpty);
+    expect(
+      (await db.query(
+        'bank_accounts',
+        columns: const ['balance_minor'],
+        where: 'id = ?',
+        whereArgs: [DatabaseConstants.accountImmobilier],
+      )).single['balance_minor'],
+      7654321,
+    );
+    expect(await db.query('property_favorites'), [
+      {'property_id': 'p01'},
+    ]);
+    expect(await db.query('property_catalog'), hasLength(77));
+  });
+
   test(
     'achat refusé à 0, réussi après dépôt ; retrait sans découvert',
     () async {
@@ -157,16 +196,23 @@ void main() {
   );
 
   test('loyers : base, Silver puis Silver avec Bailleur', () async {
-    await fund(50000000);
+    await fund(2000000000);
     await dao.buy('p16');
     advance(1);
-    expect(await balance(), 5000000 + 225000);
+    expect(await balance(), 2000000000 - 45000000 + 225000);
 
     expect(await dao.selectCard('silver'), ImmoResult.done);
     advance(1);
-    expect(await balance(), 5000000 + 225000 + 231750);
+    expect(await balance(), 2000000000 - 45000000 + 225000 + 231750);
 
-    await dao.buy('p01');
+    for (final property in catalog.take(12)) {
+      expect(await dao.buy(property.id), ImmoResult.done);
+    }
+    expect((await dao.load()).badges, contains('landlord'));
+    expect(
+      await dao.toggleEquippedBadge(cardId: 'silver', badgeId: 'landlord'),
+      ImmoResult.done,
+    );
     advance(1);
     await dao.load();
     final last = (await database.query(
@@ -175,7 +221,7 @@ void main() {
       orderBy: 'id DESC',
       limit: 1,
     )).single;
-    expect(last['amount_minor'], 235125);
+    expect(last['amount_minor'], 234000);
   });
 
   test('le #77 verse 75 000 000 Lira sans dépassement', () async {
@@ -235,15 +281,43 @@ void main() {
     expect(await dao.selectCard('silver'), ImmoResult.cardLocked);
     expect(await dao.selectCard('gold'), ImmoResult.cardLocked);
     expect(await dao.selectCard('legend'), ImmoResult.cardLocked);
-    await fund(1000000000);
-    for (final id in ['p01', 'p02', 'p03', 'p04']) {
-      expect(await dao.buy(id), ImmoResult.done);
-      for (final type in UpgradeType.values) {
-        expect(await dao.upgrade(id, type.id), ImmoResult.done);
-      }
+    expect(
+      await dao.toggleEquippedBadge(cardId: 'base', badgeId: 'landlord'),
+      ImmoResult.badgeLocked,
+    );
+    await fund(8000000000000000000);
+    for (final property in catalog) {
+      expect(await dao.buy(property.id), ImmoResult.done);
     }
+    var upgradeCount = 0;
+    for (final property in catalog) {
+      for (final type in UpgradeType.values) {
+        if (upgradeCount == 300) break;
+        expect(await dao.upgrade(property.id, type.id), ImmoResult.done);
+        upgradeCount++;
+      }
+      if (upgradeCount == 300) break;
+    }
+    expect(upgradeCount, 300);
     expect((await dao.load()).badges, hasLength(10));
     expect(await dao.selectCard('legend'), ImmoResult.done);
+    for (final badge in ImmoBadge.badges) {
+      expect(
+        await dao.toggleEquippedBadge(cardId: 'legend', badgeId: badge.id),
+        ImmoResult.done,
+      );
+    }
+    expect(
+      await dao.toggleEquippedBadge(
+        cardId: 'base',
+        badgeId: ImmoBadge.badges.first.id,
+      ),
+      ImmoResult.done,
+    );
+    expect(
+      await dao.toggleEquippedBadge(cardId: 'base', badgeId: 'landlord'),
+      ImmoResult.badgeSlotsFull,
+    );
     await dao.toggleFavorite('p16');
     final numbers = (await dao.load()).cardNumbers;
 
@@ -253,6 +327,8 @@ void main() {
     expect(snapshot.selectedCardId, 'legend');
     expect(snapshot.favorites, {'p16'});
     expect(snapshot.cardNumbers, numbers);
+    expect(snapshot.equippedBadgesFor('legend'), hasLength(10));
+    expect(snapshot.equippedBadgesFor('base'), {'first_roof'});
   });
 
   test('les journaux sont en ajout seul', () async {

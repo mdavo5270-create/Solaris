@@ -14,4 +14,8 @@ abstract interface class ImmoRepository {
   Future<ImmoResult> upgrade(String propertyId, String upgradeId);
   Future<void> toggleFavorite(String propertyId);
   Future<ImmoResult> selectCard(String cardId);
+  Future<ImmoResult> toggleEquippedBadge({
+    required String cardId,
+    required String badgeId,
+  });
 }

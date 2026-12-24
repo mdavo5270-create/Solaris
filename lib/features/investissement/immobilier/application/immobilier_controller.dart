@@ -37,6 +37,10 @@ class ImmobilierController extends ChangeNotifier {
       _then(repository.upgrade(id, upgradeId));
   Future<ImmoResult> selectCard(String cardId) =>
       _then(repository.selectCard(cardId));
+  Future<ImmoResult> toggleEquippedBadge({
+    required String cardId,
+    required String badgeId,
+  }) => _then(repository.toggleEquippedBadge(cardId: cardId, badgeId: badgeId));
 
   Future<void> toggleFavorite(String id) async {
     await repository.toggleFavorite(id);

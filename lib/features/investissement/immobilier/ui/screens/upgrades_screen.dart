@@ -24,6 +24,7 @@ class UpgradesScreen extends StatelessWidget {
     builder: (context, snapshot) {
       final item = snapshot.owned[propertyId];
       if (item == null) return const Center(child: Text('Bien vendu.'));
+      final discountBps = snapshot.upgradeDiscountBps;
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -33,7 +34,8 @@ class UpgradesScreen extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 title: Text(type.label),
                 subtitle: Text(
-                  'Coût ${formatLira(type.costMinor(item.purchasePriceMinor))}'
+                  'Coût ${formatLira(type.costMinor(item.purchasePriceMinor, discountBps: discountBps))}'
+                  '${discountBps > 0 ? ' · réduction travaux incluse' : ''}'
                   ' · valeur +${type.gainBps ~/ 100} %',
                   style: const TextStyle(color: ImmoColors.muted),
                 ),

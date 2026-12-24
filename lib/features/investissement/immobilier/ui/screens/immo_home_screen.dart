@@ -12,42 +12,55 @@ import 'services_screen.dart';
 import 'immo_transfer_flow.dart';
 
 /// Écran 1 : accueil Immobilier.
-class ImmoHomeScreen extends StatelessWidget {
+class ImmoHomeScreen extends StatefulWidget {
   const ImmoHomeScreen({super.key, required this.controller});
 
   final ImmobilierController controller;
 
   @override
+  State<ImmoHomeScreen> createState() => _ImmoHomeScreenState();
+}
+
+class _ImmoHomeScreenState extends State<ImmoHomeScreen> {
+  bool _showBack = false;
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
+    listenable: widget.controller,
     builder: (context, _) {
-      final ImmoSnapshot? snapshot = controller.snapshot;
+      final ImmoSnapshot? snapshot = widget.controller.snapshot;
       if (snapshot == null) {
         return const Center(child: CircularProgressIndicator());
       }
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ImmoCardFront(
-            snapshot: snapshot,
-            cardId: snapshot.selectedCardId,
-            title: snapshot.accountName,
-            onOpenServices: () => pushImmo(
-              context,
-              ImmoServicesScreen(
-                controller: controller,
-                onDeposit: () => openImmoTransfer(
-                  context,
-                  controller,
-                  TransferDirection.deposit,
-                ),
-                onWithdraw: () => openImmoTransfer(
-                  context,
-                  controller,
-                  TransferDirection.withdraw,
+          FlipCard(
+            showBack: _showBack,
+            onTap: () => setState(() => _showBack = !_showBack),
+            front: ImmoCardFront(
+              snapshot: snapshot,
+              cardId: snapshot.selectedCardId,
+              title: snapshot.accountName,
+              onFlip: () => setState(() => _showBack = !_showBack),
+              onOpenServices: () => pushImmo(
+                context,
+                ImmoServicesScreen(
+                  controller: widget.controller,
+                  onDeposit: () => openImmoTransfer(
+                    context,
+                    widget.controller,
+                    TransferDirection.deposit,
+                  ),
+                  onWithdraw: () => openImmoTransfer(
+                    context,
+                    widget.controller,
+                    TransferDirection.withdraw,
+                  ),
                 ),
               ),
             ),
+            back: ImmoCardBack(snapshot: snapshot, card: snapshot.selectedCard),
           ),
           const SizedBox(height: 10),
           Row(
@@ -57,7 +70,7 @@ class ImmoHomeScreen extends StatelessWidget {
                   label: 'Dépôt',
                   onPressed: () => openImmoTransfer(
                     context,
-                    controller,
+                    widget.controller,
                     TransferDirection.deposit,
                   ),
                 ),
@@ -69,7 +82,7 @@ class ImmoHomeScreen extends StatelessWidget {
                   secondary: true,
                   onPressed: () => openImmoTransfer(
                     context,
-                    controller,
+                    widget.controller,
                     TransferDirection.withdraw,
                   ),
                 ),
@@ -82,14 +95,16 @@ class ImmoHomeScreen extends StatelessWidget {
             title: 'Marché de l’immobilier',
             subtitle: 'Voir les biens à vendre',
             onTap: () =>
-                pushImmo(context, MarketScreen(controller: controller)),
+                pushImmo(context, MarketScreen(controller: widget.controller)),
           ),
           _BigTile(
             icon: Icons.apartment_rounded,
             title: 'Mes biens immobiliers',
             subtitle: 'Voir ce que je possède',
-            onTap: () =>
-                pushImmo(context, MyPropertiesScreen(controller: controller)),
+            onTap: () => pushImmo(
+              context,
+              MyPropertiesScreen(controller: widget.controller),
+            ),
           ),
         ],
       );

@@ -26,7 +26,16 @@ enum UpgradeType {
   }
 
   /// Coût et gain sont calculés sur le prix de base du bien.
-  int costMinor(int basePriceMinor) => applyBps(basePriceMinor, costBps);
+  int costMinor(int basePriceMinor, {int discountBps = 0}) {
+    final cost = applyBps(basePriceMinor, costBps);
+    final discount = discountBps < 0
+        ? 0
+        : discountBps > bpsDenominator
+        ? bpsDenominator
+        : discountBps;
+    return cost - applyBps(cost, discount);
+  }
+
   int gainMinor(int basePriceMinor) => applyBps(basePriceMinor, gainBps);
 }
 
@@ -34,5 +43,13 @@ int propertyValueMinor(int basePriceMinor, Iterable<UpgradeType> done) => done
     .toSet()
     .fold(basePriceMinor, (sum, type) => sum + type.gainMinor(basePriceMinor));
 
-int saleProceedsMinor(int valueMinor) =>
-    valueMinor - applyBps(valueMinor, saleFeeBps);
+int effectiveSaleFeeBps({int feeDiscountBps = 0}) =>
+    feeDiscountBps >= saleFeeBps
+    ? 0
+    : feeDiscountBps < 0
+    ? saleFeeBps
+    : saleFeeBps - feeDiscountBps;
+
+int saleProceedsMinor(int valueMinor, {int feeDiscountBps = 0}) =>
+    valueMinor -
+    applyBps(valueMinor, effectiveSaleFeeBps(feeDiscountBps: feeDiscountBps));

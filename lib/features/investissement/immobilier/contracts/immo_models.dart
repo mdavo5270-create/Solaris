@@ -13,6 +13,8 @@ enum ImmoResult {
   notOwned('Vous ne possédez pas ce bien.'),
   alreadyDone('Cette amélioration est déjà réalisée.'),
   cardLocked('Cette carte n’est pas débloquée.'),
+  badgeLocked('Ce badge n’est pas débloqué.'),
+  badgeSlotsFull('Tous les emplacements de badges sont occupés.'),
   unknownProperty('Bien introuvable.');
 
   const ImmoResult(this.message);
@@ -53,6 +55,8 @@ class ImmoSnapshot {
     required this.badges,
     required this.selectedCardId,
     required this.cardNumbers,
+    this.totalUpgradeCount = 0,
+    this.equippedBadgesByCard = const {},
   });
 
   final int balanceMinor;
@@ -66,10 +70,37 @@ class ImmoSnapshot {
   final Set<String> badges;
   final String selectedCardId;
   final Map<String, String> cardNumbers;
+  final int totalUpgradeCount;
+  final Map<String, Set<String>> equippedBadgesByCard;
 
   ImmoCard get selectedCard => ImmoCard.byId(selectedCardId);
   int get level => immoLevel(badges);
-  int get rentBonusBps => selectedCard.effectiveBonusBps(badges);
+  Set<String> equippedBadgesFor(String cardId) =>
+      equippedBadgesByCard[cardId] ?? const {};
+  int get rentBonusBps =>
+      selectedCard.rentBonusBps +
+      badgeRentBonusBps(equippedBadgesFor(selectedCardId));
+  int get upgradeDiscountBps =>
+      badgeUpgradeDiscountBps(equippedBadgesFor(selectedCardId));
+  int get saleFeeDiscountBps =>
+      badgeSaleFeeDiscountBps(equippedBadgesFor(selectedCardId));
+
+  BadgeProgressState get badgeProgressState {
+    final tierCounts = <int, int>{};
+    for (final item in owned.values) {
+      tierCounts.update(
+        item.property.tier,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    return BadgeProgressState(
+      ownedByTier: tierCounts,
+      totalOwned: owned.length,
+      totalUpgrades: totalUpgradeCount,
+      propertyValueMinor: totalValueMinor.toInt(),
+    );
+  }
 
   String get maskedAccount =>
       '** ${accountNumber.substring(accountNumber.length - 4)}';

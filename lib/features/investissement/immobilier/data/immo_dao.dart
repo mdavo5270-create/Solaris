@@ -149,7 +149,13 @@ class ImmoDao implements ImmoRepository {
       whereArgs: [propertyId, upgradeId],
     );
     if (done.isNotEmpty) return ImmoResult.alreadyDone;
-    final cost = type.costMinor(owned.single['purchase_price_minor']! as int);
+    final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    final cardId = profile['selected_card_id']! as String;
+    final equipped = await _equippedBadges(txn, cardId);
+    final cost = type.costMinor(
+      owned.single['purchase_price_minor']! as int,
+      discountBps: badgeUpgradeDiscountBps(equipped),
+    );
     if (!await _debit(txn, cost)) return ImmoResult.insufficientFunds;
     await txn.insert('property_upgrades', {
       'property_id': propertyId,
@@ -166,7 +172,15 @@ class ImmoDao implements ImmoRepository {
   Future<ImmoResult> sell(String propertyId) => _run((txn, now) async {
     final item = (await _owned(txn))[propertyId];
     if (item == null) return ImmoResult.notOwned;
-    final proceeds = saleProceedsMinor(item.valueMinor);
+    final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    final equipped = await _equippedBadges(
+      txn,
+      profile['selected_card_id']! as String,
+    );
+    final proceeds = saleProceedsMinor(
+      item.valueMinor,
+      feeDiscountBps: badgeSaleFeeDiscountBps(equipped),
+    );
     // Le détail courant est supprimé ; le journal append-only reste.
     await txn.delete(
       'property_upgrades',
@@ -207,6 +221,46 @@ class ImmoDao implements ImmoRepository {
     return ImmoResult.done;
   });
 
+  @override
+  Future<ImmoResult> toggleEquippedBadge({
+    required String cardId,
+    required String badgeId,
+  }) => _run((txn, _) async {
+    final cards = ImmoCard.cards.where((card) => card.id == cardId);
+    if (cards.isEmpty || !isCardUnlocked(cards.first, await _badges(txn))) {
+      return ImmoResult.cardLocked;
+    }
+    if (!ImmoBadge.badges.any((badge) => badge.id == badgeId) ||
+        !(await _badges(txn)).contains(badgeId)) {
+      return ImmoResult.badgeLocked;
+    }
+    final equipped = await txn.query(
+      'immo_equipped_badges',
+      where: 'card_id = ? AND badge_id = ?',
+      whereArgs: [cardId, badgeId],
+    );
+    if (equipped.isNotEmpty) {
+      await txn.delete(
+        'immo_equipped_badges',
+        where: 'card_id = ? AND badge_id = ?',
+        whereArgs: [cardId, badgeId],
+      );
+      return ImmoResult.done;
+    }
+    final count = Sqflite.firstIntValue(
+      await txn.rawQuery(
+        'SELECT COUNT(*) FROM immo_equipped_badges WHERE card_id = ?',
+        [cardId],
+      ),
+    )!;
+    if (count >= cards.first.maxBadgeSlots) return ImmoResult.badgeSlotsFull;
+    await txn.insert('immo_equipped_badges', {
+      'card_id': cardId,
+      'badge_id': badgeId,
+    });
+    return ImmoResult.done;
+  });
+
   Future<T> _run<T>(
     Future<T> Function(Transaction txn, int nowMs) action,
   ) async {
@@ -226,7 +280,9 @@ class ImmoDao implements ImmoRepository {
     if (now < lastSeen) return lastSeen;
 
     final card = ImmoCard.byId(profile['selected_card_id']! as String);
-    final bonus = card.effectiveBonusBps(await _badges(txn));
+    final bonus =
+        card.rentBonusBps +
+        badgeRentBonusBps(await _equippedBadges(txn, card.id));
     final owned = await _owned(txn);
     final anchors = await txn.query('owned_properties');
     for (final row in anchors) {
@@ -310,16 +366,49 @@ class ImmoDao implements ImmoRepository {
         .toSet();
   }
 
+  Future<Set<String>> _equippedBadges(Transaction txn, String cardId) async => {
+    for (final row in await txn.query(
+      'immo_equipped_badges',
+      columns: const ['badge_id'],
+      where: 'card_id = ?',
+      whereArgs: [cardId],
+    ))
+      row['badge_id']! as String,
+  };
+
+  Future<int> _totalUpgradeCount(Transaction txn) async =>
+      Sqflite.firstIntValue(
+        await txn.rawQuery(
+          "SELECT COUNT(*) FROM property_ledger WHERE kind = 'upgrade'",
+        ),
+      )!;
+
+  Future<BadgeProgressState> _badgeProgressState(Transaction txn) async {
+    final owned = await _owned(txn);
+    final ownedByTier = <int, int>{};
+    var valueMinor = 0;
+    for (final item in owned.values) {
+      ownedByTier.update(
+        item.property.tier,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
+      valueMinor += item.valueMinor;
+    }
+    return BadgeProgressState(
+      ownedByTier: ownedByTier,
+      totalOwned: owned.length,
+      totalUpgrades: await _totalUpgradeCount(txn),
+      propertyValueMinor: valueMinor,
+    );
+  }
+
   /// Un badge obtenu reste acquis, même après une vente.
   Future<void> _unlockBadges(Transaction txn) async {
-    final owned = (await txn.query('owned_properties')).length;
-    final upgrades = (await txn.query(
-      'property_ledger',
-      where: "kind = 'upgrade'",
-    )).length;
     final badges = await _badges(txn);
+    final progress = await _badgeProgressState(txn);
     for (final badge in ImmoBadge.badges) {
-      if (badge.isEarned(owned: owned, upgrades: upgrades)) {
+      if (badge.isEarned(progress)) {
         badges.add(badge.id);
       }
     }
@@ -365,6 +454,13 @@ class ImmoDao implements ImmoRepository {
     final checking = await account(DatabaseConstants.accountChecking);
     final game = (await txn.query('game_profile', where: 'id = 1')).single;
     final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    final owned = await _owned(txn);
+    final equippedByCard = <String, Set<String>>{};
+    for (final row in await txn.query('immo_equipped_badges')) {
+      equippedByCard
+          .putIfAbsent(row['card_id']! as String, () => <String>{})
+          .add(row['badge_id']! as String);
+    }
     return ImmoSnapshot(
       balanceMinor: immo['balance_minor']! as int,
       checkingBalanceMinor: checking['balance_minor']! as int,
@@ -372,13 +468,15 @@ class ImmoDao implements ImmoRepository {
       accountName: immo['display_name']! as String,
       accountNumber: immo['account_number']! as String,
       catalog: _catalog,
-      owned: await _owned(txn),
+      owned: owned,
       favorites: {
         for (final row in await txn.query('property_favorites'))
           row['property_id']! as String,
       },
       badges: await _badges(txn),
       selectedCardId: profile['selected_card_id']! as String,
+      totalUpgradeCount: await _totalUpgradeCount(txn),
+      equippedBadgesByCard: equippedByCard,
       cardNumbers: {
         for (final row in await txn.query('immo_cards'))
           row['card_id']! as String: row['card_number']! as String,

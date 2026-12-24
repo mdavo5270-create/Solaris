@@ -5,9 +5,17 @@ import 'package:solaris/features/investissement/immobilier/catalog/property_defi
 import 'package:solaris/features/investissement/immobilier/contracts/immo_models.dart';
 import 'package:solaris/features/investissement/immobilier/contracts/immo_repository.dart';
 import 'package:solaris/features/investissement/immobilier/immobilier_module.dart';
+import 'package:solaris/features/investissement/immobilier/rules/badge_rules.dart';
+import 'package:solaris/features/investissement/immobilier/rules/card_rules.dart';
+import 'package:solaris/features/investissement/immobilier/ui/screens/badges_screen.dart';
+import 'package:solaris/features/investissement/immobilier/ui/screens/card_detail_screen.dart';
+import 'package:solaris/features/investissement/immobilier/ui/screens/immo_home_screen.dart';
+import 'package:solaris/features/investissement/immobilier/ui/screens/market_screen.dart';
 import 'package:solaris/features/investissement/immobilier/ui/screens/owned_property_screen.dart';
 import 'package:solaris/features/investissement/immobilier/ui/screens/property_detail_screen.dart';
+import 'package:solaris/features/investissement/immobilier/ui/widgets/immo_card_visual.dart';
 import 'package:solaris/features/investissement/investissement_shell.dart';
+import 'package:solaris/features/investissement/immobilier/ui/widgets/immo_badge_slot.dart';
 
 import 'immo_test_support.dart';
 
@@ -42,6 +50,126 @@ void main() {
     expect(find.text('Vendre'), findsNothing);
   });
 
+  testWidgets('Sans contact retourne la carte sur l’accueil', (tester) async {
+    usePhone(tester);
+    final repository = _FakeRepository(catalog)
+      ..badges.add('first_roof')
+      ..equippedByCard['base'] = {'first_roof'};
+    final immo = await controller(repository: repository);
+    await tester.pumpWidget(
+      MaterialApp(home: ImmoHomeScreen(controller: immo)),
+    );
+
+    expect(find.byTooltip('Sans contact'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sans contact'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ImmoCardBack), findsOneWidget);
+    expect(find.byType(ImmoBadgeSlot), findsNWidgets(10));
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon && widget.icon == Icons.workspace_premium_rounded,
+      ),
+      findsNWidgets(2),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('le marché présente sept groupes libres puis leur palier', (
+    tester,
+  ) async {
+    usePhone(tester);
+    final immo = await controller();
+    await tester.pumpWidget(MaterialApp(home: MarketScreen(controller: immo)));
+
+    for (final title in [
+      'Palier 1 — Studios & débuts',
+      'Palier 2 — Appartements & villas',
+      'Palier 3 — Penthouses & prestige',
+      'Palier 4 — Hôtels particuliers & villas de stars',
+      'Palier 5 — Palais & châteaux',
+      'Palier 6 — Îles privées & tours',
+      'Palier 7 — Gratte-ciel',
+    ]) {
+      final groupTitle = find.text(title);
+      await tester.scrollUntilVisible(
+        groupTitle,
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(groupTitle, findsOneWidget);
+    }
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.text('Tout'), findsNothing);
+    expect(find.text('Favoris'), findsNothing);
+    expect(find.text('Prix ↑'), findsNothing);
+    expect(find.text('Loyer ↓'), findsNothing);
+
+    final group = find.text('Palier 2 — Appartements & villas');
+    await tester.scrollUntilVisible(
+      group,
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(group);
+    await tester.pumpAndSettle();
+    final tierScreen = tester.widget<MarketTierScreen>(
+      find.byType(MarketTierScreen),
+    );
+    expect(tierScreen.properties, hasLength(13));
+    expect(
+      tierScreen.properties.every((property) => property.tier == 2),
+      isTrue,
+    );
+    expect(find.text('Palier 1 — Studios & débuts'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('p13')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PropertyDetailScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('la fiche de carte équipe et retire les badges selon sa limite', (
+    tester,
+  ) async {
+    usePhone(tester);
+    final repository = _FakeRepository(catalog)..badges.add('first_roof');
+    final immo = await controller(repository: repository);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CardDetailScreen(controller: immo, card: ImmoCard.byId('base')),
+      ),
+    );
+
+    expect(find.text('Badges équipés : 0 / 1'), findsOneWidget);
+    await tester.tap(find.text('Équiper'));
+    await tester.pumpAndSettle();
+    expect(find.text('Badges équipés : 1 / 1'), findsOneWidget);
+    expect(find.text('Retirer'), findsOneWidget);
+    await tester.tap(find.text('Retirer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Badges équipés : 0 / 1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('les badges bloqués affichent condition et progression', (
+    tester,
+  ) async {
+    usePhone(tester);
+    final immo = await controller();
+    await tester.pumpWidget(MaterialApp(home: BadgesScreen(controller: immo)));
+
+    expect(
+      find.text('Condition : Posséder les 12 biens du Palier 1.'),
+      findsOneWidget,
+    );
+    expect(find.text('Biens du Palier 1 : 0 / 12'), findsOneWidget);
+    expect(find.text('Avantage : +0,5 % de loyer'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsWidgets);
+    expect(find.byType(LinearProgressIndicator), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Mon bien propose Améliorations et Vendre', (tester) async {
     usePhone(tester);
     await tester.pumpWidget(
@@ -57,7 +185,7 @@ void main() {
     expect(find.text('Acheter'), findsNothing);
     await tester.tap(find.text('Vendre'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Frais de vente (12 %)'), findsOneWidget);
+    expect(find.textContaining('Frais de vente (12,0 %)'), findsOneWidget);
     expect(find.textContaining('Montant net crédité'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
@@ -159,6 +287,8 @@ class _FakeRepository implements ImmoRepository {
   _FakeRepository(this.catalog);
 
   final List<PropertyDefinition> catalog;
+  final Set<String> badges = {};
+  final Map<String, Set<String>> equippedByCard = {};
   int _immoBalanceMinor = 0;
   int _checkingBalanceMinor = 100000000;
 
@@ -182,9 +312,12 @@ class _FakeRepository implements ImmoRepository {
       ),
     },
     favorites: const {},
-    badges: const {},
+    badges: {...badges},
     selectedCardId: 'base',
     cardNumbers: const {'base': '1234567890123456'},
+    equippedBadgesByCard: {
+      for (final entry in equippedByCard.entries) entry.key: {...entry.value},
+    },
   );
 
   @override
@@ -218,4 +351,21 @@ class _FakeRepository implements ImmoRepository {
   Future<void> toggleFavorite(String propertyId) async {}
   @override
   Future<ImmoResult> selectCard(String cardId) async => ImmoResult.done;
+
+  @override
+  Future<ImmoResult> toggleEquippedBadge({
+    required String cardId,
+    required String badgeId,
+  }) async {
+    final card = ImmoCard.byId(cardId);
+    if (!isCardUnlocked(card, badges)) return ImmoResult.cardLocked;
+    if (!badges.contains(badgeId)) return ImmoResult.badgeLocked;
+    final equipped = equippedByCard.putIfAbsent(cardId, () => <String>{});
+    if (equipped.remove(badgeId)) return ImmoResult.done;
+    if (equipped.length >= card.maxBadgeSlots) {
+      return ImmoResult.badgeSlotsFull;
+    }
+    equipped.add(badgeId);
+    return ImmoResult.done;
+  }
 }

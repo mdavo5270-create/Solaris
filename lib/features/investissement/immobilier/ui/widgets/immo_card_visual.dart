@@ -7,6 +7,7 @@ import '../../contracts/immo_models.dart';
 import '../../rules/badge_rules.dart';
 import '../../rules/card_rules.dart';
 import '../immo_theme.dart';
+import 'immo_badge_slot.dart';
 
 class ImmoCardShell extends StatelessWidget {
   const ImmoCardShell({super.key, required this.cardId, required this.child});
@@ -40,45 +41,68 @@ class ImmoCardFront extends StatelessWidget {
     required this.cardId,
     required this.title,
     this.onOpenServices,
+    this.onFlip,
   });
 
   final ImmoSnapshot snapshot;
   final String cardId;
   final String title;
   final VoidCallback? onOpenServices;
+  final VoidCallback? onFlip;
 
   @override
   Widget build(BuildContext context) => ImmoCardShell(
     cardId: cardId,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Row(
           children: [
             Expanded(
               child: Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
+            if (onFlip != null)
+              IconButton(
+                tooltip: 'Sans contact',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: onFlip,
+                icon: const Icon(
+                  Icons.contactless_outlined,
+                  color: Colors.white70,
+                ),
+              ),
             if (onOpenServices != null)
               IconButton(
                 tooltip: 'Services',
                 visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                padding: EdgeInsets.zero,
                 onPressed: onOpenServices,
                 icon: const Icon(Icons.grid_view_rounded),
               ),
           ],
         ),
-        const Spacer(),
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
             formatLira(snapshot.balanceMinor),
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
           ),
         ),
-        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
@@ -87,6 +111,8 @@ class ImmoCardFront extends StatelessWidget {
                 children: [
                   Text(
                     snapshot.playerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -94,12 +120,13 @@ class ImmoCardFront extends StatelessWidget {
                   ),
                   Text(
                     'Compte ${snapshot.maskedAccount}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.contactless_outlined, color: Colors.white70),
           ],
         ),
       ],
@@ -115,14 +142,19 @@ class ImmoCardBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = ImmoBadge.byId(card.badgeId);
+    final equipped = ImmoBadge.badges
+        .where(
+          (badge) => snapshot.equippedBadgesFor(card.id).contains(badge.id),
+        )
+        .toList();
+    final isActive = snapshot.selectedCardId == card.id;
     return ImmoCardShell(
       cardId: card.id,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Container(height: 26, color: Colors.black87),
-          const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
@@ -133,25 +165,44 @@ class ImmoCardBack extends StatelessWidget {
               ),
             ),
           ),
-          const Spacer(),
+          if (equipped.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (var index = 0; index < 10; index++)
+                  ImmoBadgeSlot(
+                    badgeId: index < equipped.length
+                        ? equipped[index].id
+                        : null,
+                    unlocked: true,
+                    active: isActive,
+                    size: 20,
+                  ),
+              ],
+            ),
+          ],
           Row(
             children: [
               Icon(
-                snapshot.badges.contains(badge.id)
+                equipped.isNotEmpty
                     ? Icons.workspace_premium_rounded
-                    : Icons.lock_outline_rounded,
-                color: ImmoColors.gold,
+                    : Icons.workspace_premium_outlined,
+                color: equipped.isNotEmpty && isActive
+                    ? ImmoColors.gold
+                    : ImmoColors.muted,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Badge ${badge.name}\nExclusif à la carte ${card.name}',
-                  style: const TextStyle(fontSize: 11),
+                  '${equipped.length} / ${card.maxBadgeSlots} badges équipés'
+                  '\nCarte ${card.name}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10),
                 ),
               ),
             ],
           ),
-          const Spacer(),
           Text(
             snapshot.playerName,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),

@@ -4,6 +4,7 @@ class ImmoCard {
     required this.name,
     required this.level,
     required this.rentBonusBps,
+    required this.maxBadgeSlots,
     required this.badgeId,
     required this.description,
   });
@@ -12,6 +13,7 @@ class ImmoCard {
   final String name;
   final int level;
   final int rentBonusBps;
+  final int maxBadgeSlots;
   final String badgeId;
   final String description;
 
@@ -21,6 +23,7 @@ class ImmoCard {
       name: 'Base',
       level: 1,
       rentBonusBps: 0,
+      maxBadgeSlots: 1,
       badgeId: 'first_roof',
       description: 'La carte de départ, sobre et fiable.',
     ),
@@ -29,6 +32,7 @@ class ImmoCard {
       name: 'Silver',
       level: 2,
       rentBonusBps: 300,
+      maxBadgeSlots: 2,
       badgeId: 'landlord',
       description:
           'L’argent évoque l’élégance et la progression. Vos affaires prennent de l’ampleur.',
@@ -38,6 +42,7 @@ class ImmoCard {
       name: 'Gold',
       level: 3,
       rentBonusBps: 500,
+      maxBadgeSlots: 3,
       badgeId: 'rentier',
       description: 'La carte du rentier qui fait fructifier ses murs.',
     ),
@@ -46,6 +51,7 @@ class ImmoCard {
       name: 'Platinum',
       level: 4,
       rentBonusBps: 700,
+      maxBadgeSlots: 4,
       badgeId: 'promoter',
       description: 'Discrète et exigeante, pour le promoteur confirmé.',
     ),
@@ -54,6 +60,7 @@ class ImmoCard {
       name: 'Saphir',
       level: 5,
       rentBonusBps: 900,
+      maxBadgeSlots: 5,
       badgeId: 'builder',
       description: 'Profonde comme les fondations d’un bâtisseur.',
     ),
@@ -62,6 +69,7 @@ class ImmoCard {
       name: 'Émeraude',
       level: 6,
       rentBonusBps: 1100,
+      maxBadgeSlots: 6,
       badgeId: 'district_master',
       description: 'Pour celui dont le nom compte dans le quartier.',
     ),
@@ -70,6 +78,7 @@ class ImmoCard {
       name: 'Rubis',
       level: 7,
       rentBonusBps: 1300,
+      maxBadgeSlots: 7,
       badgeId: 'tycoon',
       description: 'L’éclat des grands magnats de la pierre.',
     ),
@@ -78,6 +87,7 @@ class ImmoCard {
       name: 'Diamant',
       level: 8,
       rentBonusBps: 1600,
+      maxBadgeSlots: 8,
       badgeId: 'skyscraper',
       description: 'Rare et solide, à la hauteur des gratte-ciel.',
     ),
@@ -86,6 +96,7 @@ class ImmoCard {
       name: 'Black',
       level: 9,
       rentBonusBps: 2000,
+      maxBadgeSlots: 9,
       badgeId: 'empire',
       description: 'Réservée aux bâtisseurs d’empire.',
     ),
@@ -94,6 +105,7 @@ class ImmoCard {
       name: 'Légende',
       level: 10,
       rentBonusBps: 2500,
+      maxBadgeSlots: 10,
       badgeId: 'urban_legend',
       description: 'Le sommet : votre nom est inscrit sur la ville.',
     ),
@@ -101,8 +113,4 @@ class ImmoCard {
 
   static ImmoCard byId(String id) =>
       cards.firstWhere((card) => card.id == id, orElse: () => cards.first);
-
-  /// Le badge lié à la carte multiplie son bonus par 1,5.
-  int effectiveBonusBps(Set<String> badges) =>
-      badges.contains(badgeId) ? rentBonusBps * 3 ~/ 2 : rentBonusBps;
 }
