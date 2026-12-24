@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/investissement/investissement_shell.dart';
+import '../../features/patrimoine/patrimoine_module.dart';
 import '../theme/app_theme.dart';
 
 class SolarisShell extends StatefulWidget {
@@ -35,11 +36,7 @@ class _SolarisShellState extends State<SolarisShell> {
             )
           : const SizedBox.shrink(),
       _visited.contains(3)
-          ? const _DestinationPlaceholder(
-              title: 'Patrimoine',
-              subtitle: 'Votre patrimoine apparaîtra ici.',
-              icon: Icons.account_balance_wallet_outlined,
-            )
+          ? PatrimoineModule(active: _selectedIndex == 3)
           : const SizedBox.shrink(),
       _visited.contains(4)
           ? const _DestinationPlaceholder(

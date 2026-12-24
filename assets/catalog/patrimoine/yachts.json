@@ -1,0 +1,20 @@
+[
+  {"id": "yacht_001", "name": "Riva Iseo", "brand": "Riva", "category": "yacht", "tier": "Vedette", "rarity": "commun", "priceCents": 45000000, "rating": 3.9, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_002", "name": "Riva Aquarama Special", "brand": "Riva", "category": "yacht", "tier": "Vedette", "rarity": "commun", "priceCents": 120000000, "rating": 4.3, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_003", "name": "Princess F55", "brand": "Princess", "category": "yacht", "tier": "Yacht côtier", "rarity": "rare", "priceCents": 240000000, "rating": 5.0, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_004", "name": "Azimut 68 Fly", "brand": "Azimut", "category": "yacht", "tier": "Yacht côtier", "rarity": "rare", "priceCents": 380000000, "rating": 4.7, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_005", "name": "Sunseeker Predator 74", "brand": "Sunseeker", "category": "yacht", "tier": "Yacht côtier", "rarity": "rare", "priceCents": 490000000, "rating": 4.5, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_006", "name": "Pershing 8X", "brand": "Pershing", "category": "yacht", "tier": "Yacht sport", "rarity": "rare", "priceCents": 720000000, "rating": 4.6, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_007", "name": "Ferretti Yachts 1000", "brand": "Ferretti Yachts", "category": "yacht", "tier": "Yacht de luxe", "rarity": "epique", "priceCents": 1250000000, "rating": 4.4, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_008", "name": "Sanlorenzo SL106", "brand": "Sanlorenzo", "category": "yacht", "tier": "Yacht de luxe", "rarity": "epique", "priceCents": 1500000000, "rating": 4.0, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_009", "name": "Riva 110 Dolcevita", "brand": "Riva", "category": "yacht", "tier": "Yacht de luxe", "rarity": "epique", "priceCents": 1680000000, "rating": 4.8, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_010", "name": "Benetti Oasis 40M", "brand": "Benetti", "category": "yacht", "tier": "Superyacht", "rarity": "legendaire", "priceCents": 2800000000, "rating": 4.8, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_011", "name": "Heesen 50m Aluminium", "brand": "Heesen", "category": "yacht", "tier": "Superyacht", "rarity": "legendaire", "priceCents": 4200000000, "rating": 4.7, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_012", "name": "Feadship 55m Custom", "brand": "Feadship", "category": "yacht", "tier": "Superyacht", "rarity": "legendaire", "priceCents": 6500000000, "rating": 4.1, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_013", "name": "Amels 60 Limited", "brand": "Amels", "category": "yacht", "tier": "Superyacht", "rarity": "legendaire", "priceCents": 7800000000, "rating": 3.8, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_014", "name": "Lürssen 75m", "brand": "Lürssen", "category": "yacht", "tier": "Mégayacht", "rarity": "mythique", "priceCents": 13000000000, "rating": 4.3, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_015", "name": "Oceanco 90m", "brand": "Oceanco", "category": "yacht", "tier": "Mégayacht", "rarity": "mythique", "priceCents": 21000000000, "rating": 3.8, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_016", "name": "Lürssen Dilbar (réplique)", "brand": "Lürssen", "category": "yacht", "tier": "Mégayacht", "rarity": "mythique", "priceCents": 45000000000, "rating": 5.0, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_017", "name": "Rev Ocean 182m (édition)", "brand": "Rev Ocean", "category": "yacht", "tier": "Mégayacht", "rarity": "mythique", "priceCents": 52000000000, "rating": 5.0, "description": "", "specs": {}, "imageAsset": null},
+  {"id": "yacht_018", "name": "Azzam 180m (édition)", "brand": "Azzam", "category": "yacht", "tier": "Mégayacht", "rarity": "mythique", "priceCents": 60000000000, "rating": 3.8, "description": "", "specs": {}, "imageAsset": null}
+]
