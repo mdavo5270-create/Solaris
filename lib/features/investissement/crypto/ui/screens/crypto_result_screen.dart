@@ -19,13 +19,15 @@ void showCryptoResult(
   BuildContext context,
   CryptoController controller,
   CryptoResult result,
-  CryptoOperation operation,
-) => Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+  CryptoOperation operation, {
+  int? amountMinor,
+}) => Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
   cryptoRoute(
     CryptoResultScreen(
       controller: controller,
       result: result,
       operation: operation,
+      amountMinor: amountMinor,
     ),
   ),
   (route) => route.isFirst,
@@ -37,11 +39,13 @@ class CryptoResultScreen extends StatelessWidget {
     required this.controller,
     required this.result,
     required this.operation,
+    this.amountMinor,
   });
 
   final CryptoController controller;
   final CryptoResult result;
   final CryptoOperation operation;
+  final int? amountMinor;
 
   @override
   Widget build(BuildContext context) {
@@ -69,10 +73,21 @@ class CryptoResultScreen extends StatelessWidget {
     }
 
     if (result.isSuccess) {
+      final transferMessage =
+          operation == CryptoOperation.deposit ||
+              operation == CryptoOperation.withdraw
+          ? 'Votre compte est à jour.\n'
+                'Montant : ${lira(amountMinor ?? 0)}\n'
+                'Solde Compte Courant : '
+                '${lira(controller.snapshot!.checkingMinor)}\n'
+                'Solde Compte Crypto : '
+                '${lira(controller.snapshot!.cryptoMinor)}\n'
+                'Frais : ${lira(0)}'
+          : 'Votre compte est à jour.';
       return CryptoStatusScreen(
         success: true,
         title: 'Opération réussie',
-        message: 'Votre compte est à jour.',
+        message: transferMessage,
         actions: [
           CryptoButton('Retour à l’accueil', onTap: home),
           secondary(
@@ -127,7 +142,7 @@ class CryptoResultScreen extends StatelessWidget {
         [homeButton],
       ),
       CryptoFailure.invalidAmount => (
-        'Opération échouée',
+        'Montant invalide',
         'Montant invalide.\nAucune somme n’a été débitée.',
         [homeButton],
       ),
@@ -140,7 +155,14 @@ class CryptoResultScreen extends StatelessWidget {
       CryptoFailure.clockRollback => (
         'Opérations suspendues',
         'L’horloge de l’appareil a reculé. Les ordres sont bloqués '
-            'jusqu’au retour à une heure cohérente.',
+            'jusqu’au retour à une heure cohérente.\n'
+            'Aucune somme n’a été débitée.',
+        [homeButton],
+      ),
+      CryptoFailure.operationsSuspended => (
+        'Opérations suspendues',
+        'Le transfert n’a pas pu être effectué.\n'
+            'Aucune somme n’a été débitée.',
         [homeButton],
       ),
     };

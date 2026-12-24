@@ -1,34 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/widgets/transfer_screens.dart';
 import '../../application/immobilier_controller.dart';
 import '../../contracts/immo_models.dart';
 import '../immo_theme.dart';
-import '../widgets/amount_sheet.dart';
 import '../widgets/immo_card_visual.dart';
 import '../widgets/immo_widgets.dart';
 import 'market_screen.dart';
 import 'my_properties_screen.dart';
 import 'services_screen.dart';
+import 'immo_transfer_flow.dart';
 
 /// Écran 1 : accueil Immobilier.
 class ImmoHomeScreen extends StatelessWidget {
   const ImmoHomeScreen({super.key, required this.controller});
 
   final ImmobilierController controller;
-
-  Future<void> _move(BuildContext context, {required bool deposit}) async {
-    final amount = await askAmount(
-      context,
-      title: deposit
-          ? 'Dépôt depuis le compte courant'
-          : 'Retrait vers le compte courant',
-    );
-    if (amount == null) return;
-    final result = deposit
-        ? await controller.deposit(amount)
-        : await controller.withdraw(amount);
-    if (context.mounted) showImmoMessage(context, result.message);
-  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -41,33 +28,50 @@ class ImmoHomeScreen extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Immobilier',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 14),
           ImmoCardFront(
             snapshot: snapshot,
             cardId: snapshot.selectedCardId,
             title: snapshot.accountName,
-            onOpenServices: () =>
-                pushImmo(context, ImmoServicesScreen(controller: controller)),
+            onOpenServices: () => pushImmo(
+              context,
+              ImmoServicesScreen(
+                controller: controller,
+                onDeposit: () => openImmoTransfer(
+                  context,
+                  controller,
+                  TransferDirection.deposit,
+                ),
+                onWithdraw: () => openImmoTransfer(
+                  context,
+                  controller,
+                  TransferDirection.withdraw,
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: ImmoButton(
-                  label: 'Déposer',
-                  onPressed: () => _move(context, deposit: true),
+                  label: 'Dépôt',
+                  onPressed: () => openImmoTransfer(
+                    context,
+                    controller,
+                    TransferDirection.deposit,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: ImmoButton(
-                  label: 'Retirer',
+                  label: 'Retrait',
                   secondary: true,
-                  onPressed: () => _move(context, deposit: false),
+                  onPressed: () => openImmoTransfer(
+                    context,
+                    controller,
+                    TransferDirection.withdraw,
+                  ),
                 ),
               ),
             ],

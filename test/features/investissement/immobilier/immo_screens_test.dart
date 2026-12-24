@@ -16,8 +16,8 @@ void main() {
   final villa = catalog[15];
   final unowned = catalog[17];
 
-  Future<ImmobilierController> controller() async {
-    final result = ImmobilierController(_FakeRepository(catalog));
+  Future<ImmobilierController> controller({_FakeRepository? repository}) async {
+    final result = ImmobilierController(repository ?? _FakeRepository(catalog));
     await result.initialize(catalog);
     return result;
   }
@@ -63,20 +63,53 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('l’accueil affiche les données et ouvre les Services', (
+  testWidgets('home deposits and withdraws with full-screen results', (
     tester,
   ) async {
     usePhone(tester);
-    final immo = await controller();
+    final immo = await controller(repository: _FakeRepository(catalog));
     await tester.pumpWidget(
       MaterialApp(home: ImmobilierModule(controller: immo)),
     );
     expect(find.text('Joueur'), findsOneWidget);
     expect(find.text('Compte ** 9012'), findsOneWidget);
+    expect(find.text('Immobilier'), findsNothing);
+    expect(find.text('Déposer'), findsNothing);
+    expect(find.text('Retirer'), findsNothing);
+    expect(find.text('Dépôt'), findsOneWidget);
+    expect(find.text('Retrait'), findsOneWidget);
+    expect(find.byTooltip('Services'), findsOneWidget);
+
+    await tester.tap(find.text('Dépôt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Montant à déposer'), findsOneWidget);
+    expect(find.text('Solde Compte Courant'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '500');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Dépôt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opération réussie'), findsOneWidget);
+    expect(find.textContaining('500,00 Lira'), findsOneWidget);
+    await tester.tap(find.text('Retour à l’accueil'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Retrait'));
+    await tester.pumpAndSettle();
+    expect(find.text('Montant à retirer'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Retrait'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opération réussie'), findsOneWidget);
+    await tester.tap(find.text('Retour à l’accueil'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byTooltip('Services'));
     await tester.pumpAndSettle();
     expect(find.text('Mes cartes'), findsOneWidget);
     expect(find.text('Badges'), findsOneWidget);
+    expect(find.text('Dépôt'), findsOneWidget);
+    expect(find.text('Retrait'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -126,14 +159,16 @@ class _FakeRepository implements ImmoRepository {
   _FakeRepository(this.catalog);
 
   final List<PropertyDefinition> catalog;
+  int _immoBalanceMinor = 0;
+  int _checkingBalanceMinor = 100000000;
 
   @override
   Future<void> initialize(List<PropertyDefinition> catalog) async {}
 
   @override
   Future<ImmoSnapshot> load() async => ImmoSnapshot(
-    balanceMinor: 0,
-    checkingBalanceMinor: 100000000,
+    balanceMinor: _immoBalanceMinor,
+    checkingBalanceMinor: _checkingBalanceMinor,
     playerName: 'Joueur',
     accountName: 'Compte immobilier',
     accountNumber: '123456789012',
@@ -153,9 +188,25 @@ class _FakeRepository implements ImmoRepository {
   );
 
   @override
-  Future<ImmoResult> deposit(int amountMinor) async => ImmoResult.done;
+  Future<ImmoResult> deposit(int amountMinor) async {
+    if (amountMinor < 100) return ImmoResult.invalidAmount;
+    if (amountMinor > _checkingBalanceMinor) {
+      return ImmoResult.insufficientCheckingFunds;
+    }
+    _checkingBalanceMinor -= amountMinor;
+    _immoBalanceMinor += amountMinor;
+    return ImmoResult.done;
+  }
+
   @override
-  Future<ImmoResult> withdraw(int amountMinor) async => ImmoResult.done;
+  Future<ImmoResult> withdraw(int amountMinor) async {
+    if (amountMinor < 100) return ImmoResult.invalidAmount;
+    if (amountMinor > _immoBalanceMinor) return ImmoResult.insufficientFunds;
+    _immoBalanceMinor -= amountMinor;
+    _checkingBalanceMinor += amountMinor;
+    return ImmoResult.done;
+  }
+
   @override
   Future<ImmoResult> buy(String propertyId) async => ImmoResult.done;
   @override

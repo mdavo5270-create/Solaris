@@ -7,10 +7,14 @@ class WalletServicesScreen extends StatelessWidget {
     super.key,
     required this.onBack,
     required this.onOpenCards,
+    required this.onDeposit,
+    required this.onWithdraw,
   });
 
   final VoidCallback onBack;
   final VoidCallback onOpenCards;
+  final VoidCallback onDeposit;
+  final VoidCallback onWithdraw;
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
@@ -55,15 +59,17 @@ class WalletServicesScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 _ServiceTile(
-                  icon: Icons.north_east_rounded,
-                  title: 'Envoyer de l’argent',
-                  subtitle: 'Bientôt disponible',
+                  icon: Icons.add_rounded,
+                  title: 'Dépôt',
+                  subtitle: 'Transférer depuis le solde principal',
+                  onTap: onDeposit,
                 ),
                 const SizedBox(height: 12),
                 _ServiceTile(
-                  icon: Icons.south_west_rounded,
-                  title: 'Recevoir de l’argent',
-                  subtitle: 'Bientôt disponible',
+                  icon: Icons.file_download_outlined,
+                  title: 'Retrait',
+                  subtitle: 'Transférer vers le solde principal',
+                  onTap: onWithdraw,
                 ),
               ],
             ),

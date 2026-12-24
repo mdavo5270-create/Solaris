@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../../../../core/widgets/mobile_page_frame.dart';
 import '../../../../wallet/state/wallet_controller.dart';
@@ -82,9 +81,7 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
     var selectedSector = _sector;
     var selectedSort = _sort;
     final selection =
-        await showModalBottomSheet<
-          ({String sector, String sort, String? transfer})
-        >(
+        await showModalBottomSheet<({String sector, String sort})>(
           context: context,
           isScrollControlled: true,
           backgroundColor: AppColors.surface,
@@ -147,41 +144,15 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(context, (
-                              sector: selectedSector,
-                              sort: selectedSort,
-                              transfer: 'deposit',
-                            )),
-                            child: const Text('Dépôt'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(context, (
-                              sector: selectedSector,
-                              sort: selectedSort,
-                              transfer: 'withdraw',
-                            )),
-                            child: const Text('Retrait'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () => Navigator.pop(context, (
-                              sector: selectedSector,
-                              sort: selectedSort,
-                              transfer: null,
-                            )),
-                            child: const Text('Appliquer'),
-                          ),
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(context, (
+                          sector: selectedSector,
+                          sort: selectedSort,
+                        )),
+                        child: const Text('Appliquer'),
+                      ),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -195,191 +166,67 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
       _sector = selection.sector;
       _sort = selection.sort;
     });
-    final transfer = selection.transfer;
-    if (transfer != null) await _transfer(deposit: transfer == 'deposit');
-  }
-
-  Future<void> _transfer({required bool deposit}) async {
-    final amount = await showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      builder: (context) => _TransferSheet(deposit: deposit),
-    );
-    if (amount == null || !mounted) return;
-    final success = deposit
-        ? await widget.providers.deposit(amount)
-        : await widget.providers.withdraw(amount);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          success
-              ? 'Virement effectué'
-              : 'Virement refusé : solde insuffisant ou montant invalide.',
-        ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     final title = switch (_destination) {
-      _BourseDestination.account => 'Bourse',
+      _BourseDestination.account => null,
       _BourseDestination.market => 'Marché des actions',
       _BourseDestination.portfolio => 'Mes actions',
     };
     return MobilePageFrame(
       child: Scaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(
-          centerTitle: false,
-          title: Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          actions: [
-            if (_destination == _BourseDestination.market)
-              IconButton(
-                tooltip: 'Filtres, tri et virements',
-                onPressed: _showOptions,
-                icon: const Icon(Icons.tune_rounded),
+        appBar: title == null
+            ? null
+            : AppBar(
+                leading: IconButton(
+                  tooltip: 'Retour',
+                  onPressed: () =>
+                      _selectDestination(_BourseDestination.account),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+                centerTitle: false,
+                title: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                actions: [
+                  if (_destination == _BourseDestination.market)
+                    IconButton(
+                      tooltip: 'Filtres et tri',
+                      onPressed: _showOptions,
+                      icon: const Icon(Icons.tune_rounded),
+                    ),
+                ],
               ),
-          ],
-        ),
-        body: Column(
+        body: IndexedStack(
+          index: _destination.index,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SegmentedButton<_BourseDestination>(
-                segments: const [
-                  ButtonSegment(
-                    value: _BourseDestination.account,
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    label: Text('Compte'),
-                  ),
-                  ButtonSegment(
-                    value: _BourseDestination.market,
-                    icon: Icon(Icons.show_chart_rounded),
-                    label: Text('Marché'),
-                  ),
-                  ButtonSegment(
-                    value: _BourseDestination.portfolio,
-                    icon: Icon(Icons.pie_chart_outline_rounded),
-                    label: Text('Mes actions'),
-                  ),
-                ],
-                selected: {_destination},
-                onSelectionChanged: (selection) =>
-                    _selectDestination(selection.first),
-              ),
+            WalletModule(
+              controller: widget.walletController,
+              providers: widget.providers,
+              onOpenMarket: () => _selectDestination(_BourseDestination.market),
+              onOpenPortfolio: () =>
+                  _selectDestination(_BourseDestination.portfolio),
             ),
-            Expanded(
-              child: IndexedStack(
-                index: _destination.index,
-                children: [
-                  WalletModule(
-                    controller: widget.walletController,
-                    providers: widget.providers,
-                    onOpenMarket: () =>
-                        _selectDestination(_BourseDestination.market),
-                    onOpenPortfolio: () =>
-                        _selectDestination(_BourseDestination.portfolio),
-                  ),
-                  StockMarketScreen(
-                    providers: widget.providers,
-                    sector: _sector,
-                    sort: _sort,
-                    active: _destination == _BourseDestination.market,
-                  ),
-                  MyPortfolioScreen(
-                    providers: widget.providers,
-                    active: _destination == _BourseDestination.portfolio,
-                  ),
-                ],
-              ),
+            StockMarketScreen(
+              providers: widget.providers,
+              sector: _sector,
+              sort: _sort,
+              active: _destination == _BourseDestination.market,
+            ),
+            MyPortfolioScreen(
+              providers: widget.providers,
+              active: _destination == _BourseDestination.portfolio,
             ),
           ],
         ),
       ),
     );
   }
-}
-
-class _TransferSheet extends StatefulWidget {
-  const _TransferSheet({required this.deposit});
-
-  final bool deposit;
-
-  @override
-  State<_TransferSheet> createState() => _TransferSheetState();
-}
-
-class _TransferSheetState extends State<_TransferSheet> {
-  final _controller = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final amountMinor = parseLiraToMinor(_controller.text);
-    if (amountMinor == null || amountMinor < 100) {
-      setState(() => _error = 'Saisissez un montant valide.');
-      return;
-    }
-    Navigator.pop(context, amountMinor);
-  }
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.deposit
-                ? 'Dépôt vers la Bourse'
-                : 'Retrait vers le Compte Courant',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Montant',
-              suffixText: 'Lira',
-              errorText: _error,
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _submit,
-              child: const Text('Confirmer'),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }

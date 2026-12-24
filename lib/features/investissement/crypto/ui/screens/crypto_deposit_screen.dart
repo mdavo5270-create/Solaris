@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/money_format.dart';
 import '../../application/crypto_controller.dart';
+import '../../rules/execution/crypto_order_validator.dart';
 import '../theme/crypto_theme.dart';
 import '../widgets/crypto_back_header.dart';
 import 'crypto_result_screen.dart';
@@ -33,13 +35,32 @@ class _CryptoTransferScreenState extends State<CryptoTransferScreen> {
   Future<void> _submit(int amount) async {
     setState(() => _busy = true);
     final api = widget.controller.api;
-    final result = await widget.controller.run(
-      () => widget.operation == CryptoOperation.deposit
-          ? api.deposit(amount)
-          : api.withdraw(amount),
-    );
+    CryptoResult result;
+    try {
+      result = await widget.controller.run(
+        () => widget.operation == CryptoOperation.deposit
+            ? api.deposit(amount)
+            : api.withdraw(amount),
+      );
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Solaris Crypto transfers',
+          context: ErrorDescription('while transferring Lira'),
+        ),
+      );
+      result = const CryptoResult.failed(CryptoFailure.operationsSuspended);
+    }
     if (mounted) {
-      showCryptoResult(context, widget.controller, result, widget.operation);
+      showCryptoResult(
+        context,
+        widget.controller,
+        result,
+        widget.operation,
+        amountMinor: amount,
+      );
     }
   }
 
@@ -49,13 +70,15 @@ class _CryptoTransferScreenState extends State<CryptoTransferScreen> {
     builder: (context, _) {
       final deposit = widget.operation == CryptoOperation.deposit;
       final data = widget.controller.snapshot!;
-      final amount = parseDecimal(_input.text, 2) ?? 0;
+      final amount = parseLiraToMinor(_input.text) ?? 0;
       final source = deposit ? data.checkingMinor : data.cryptoMinor;
       return CryptoPage(
         footer: [
           CryptoButton(
-            deposit ? 'Déposer' : 'Retirer',
-            onTap: amount > 0 && !_busy ? () => _submit(amount) : null,
+            deposit ? 'Dépôt' : 'Retrait',
+            onTap: amount >= 100 && amount <= source && !_busy
+                ? () => _submit(amount)
+                : null,
           ),
         ],
         children: [
@@ -69,7 +92,7 @@ class _CryptoTransferScreenState extends State<CryptoTransferScreen> {
           CryptoInfoPanel({
             if (deposit) ...{
               'Solde Compte Courant': lira(data.checkingMinor),
-              'Solde Crypto': lira(data.cryptoMinor),
+              'Solde Compte Crypto': lira(data.cryptoMinor),
             } else
               'Solde disponible': lira(data.cryptoMinor),
             'Frais': lira(0),

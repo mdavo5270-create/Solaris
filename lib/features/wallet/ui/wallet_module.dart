@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/transfer_screens.dart';
 import '../../investissement/bourse/application/stocks_providers.dart';
+import '../../investissement/bourse/ui/screens/my_portfolio_screen.dart';
 import '../state/wallet_controller.dart';
 import 'wallet_cards_screen.dart';
 import 'wallet_home_screen.dart';
@@ -84,6 +86,49 @@ class _WalletModuleState extends State<WalletModule> {
     }
   }
 
+  Future<void> _openStocksTransfer(TransferDirection direction) =>
+      openTransferScreen(
+        context,
+        TransferScreenRequest(
+          direction: direction,
+          moduleName: 'Compte Titres',
+          moduleBalanceLabel: 'Solde Compte Titres',
+          checkingBalanceMinor: widget.providers.checkingCashMinor,
+          moduleBalanceMinor: widget.providers.stocksCashMinor,
+          colors: const TransferScreenColors(
+            background: walletBackground,
+            surface: walletSurface,
+            accent: walletGold,
+            muted: walletMuted,
+            error: walletRed,
+            onAccent: Colors.black,
+          ),
+          onTransfer: (amountMinor) async {
+            final success = direction == TransferDirection.deposit
+                ? await widget.providers.deposit(amountMinor)
+                : await widget.providers.withdraw(amountMinor);
+            if (success) {
+              return TransferOutcome.success(
+                checkingBalanceMinor: widget.providers.checkingCashMinor,
+                moduleBalanceMinor: widget.providers.stocksCashMinor,
+              );
+            }
+            final sourceBalance = direction == TransferDirection.deposit
+                ? widget.providers.checkingCashMinor
+                : widget.providers.stocksCashMinor;
+            return TransferOutcome.failure(
+              TransferFailure.insufficientFunds,
+              missingMinor: amountMinor > sourceBalance
+                  ? amountMinor - sourceBalance
+                  : 0,
+            );
+          },
+          secondaryActionLabel: 'Voir mes actions',
+          secondaryScreenBuilder: (_) =>
+              MyPortfolioScreen(providers: widget.providers),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final balance = widget.providers.stocksCashMinor;
@@ -94,10 +139,14 @@ class _WalletModuleState extends State<WalletModule> {
         onOpenServices: () => _selectDestination(_WalletDestination.services),
         onOpenMarket: widget.onOpenMarket,
         onOpenPortfolio: widget.onOpenPortfolio,
+        onDeposit: () => _openStocksTransfer(TransferDirection.deposit),
+        onWithdraw: () => _openStocksTransfer(TransferDirection.withdraw),
       ),
       _WalletDestination.services => WalletServicesScreen(
         onBack: () => _selectDestination(_WalletDestination.wallet),
         onOpenCards: () => _selectDestination(_WalletDestination.cards),
+        onDeposit: () => _openStocksTransfer(TransferDirection.deposit),
+        onWithdraw: () => _openStocksTransfer(TransferDirection.withdraw),
       ),
       _WalletDestination.cards => WalletCardsScreen(
         controller: _controller,

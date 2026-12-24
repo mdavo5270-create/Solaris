@@ -111,14 +111,14 @@ class CryptoHomeScreen extends StatelessWidget {
                 Expanded(
                   child: _secondary(
                     Icons.add,
-                    'Déposer',
+                    'Dépôt',
                     () => open(CryptoDepositScreen(controller: controller)),
                   ),
                 ),
                 Expanded(
                   child: _secondary(
                     Icons.file_download_outlined,
-                    'Retirer',
+                    'Retrait',
                     () => open(CryptoWithdrawScreen(controller: controller)),
                   ),
                 ),

@@ -15,6 +15,8 @@ class WalletHomeScreen extends StatelessWidget {
     required this.onOpenServices,
     required this.onOpenMarket,
     required this.onOpenPortfolio,
+    required this.onDeposit,
+    required this.onWithdraw,
   });
 
   final WalletController controller;
@@ -22,6 +24,8 @@ class WalletHomeScreen extends StatelessWidget {
   final VoidCallback onOpenServices;
   final VoidCallback onOpenMarket;
   final VoidCallback onOpenPortfolio;
+  final VoidCallback onDeposit;
+  final VoidCallback onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +75,34 @@ class WalletHomeScreen extends StatelessWidget {
                           playerName: controller.currentPlayerName,
                           accountNumber: controller.stocksAccountNumber,
                         ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: onDeposit,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: walletGold,
+                                foregroundColor: Colors.black,
+                                minimumSize: const Size.fromHeight(48),
+                              ),
+                              child: const Text('Dépôt'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: onWithdraw,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(48),
+                                side: const BorderSide(color: walletLine),
+                              ),
+                              child: const Text('Retrait'),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 28),
                       WalletSectionTitle(

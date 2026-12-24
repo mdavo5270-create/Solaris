@@ -3,21 +3,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/features/wallet/ui/wallet_services_screen.dart';
 
 void main() {
-  testWidgets('sending and receiving are unavailable without opening a form', (
+  testWidgets('deposit and withdrawal service tiles are active and named', (
     tester,
   ) async {
+    var deposited = false;
+    var withdrawn = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: WalletServicesScreen(onBack: () {}, onOpenCards: () {}),
+          body: WalletServicesScreen(
+            onBack: () {},
+            onOpenCards: () {},
+            onDeposit: () => deposited = true,
+            onWithdraw: () => withdrawn = true,
+          ),
         ),
       ),
     );
 
-    expect(find.text('Bientôt disponible'), findsNWidgets(2));
-    await tester.tap(find.text('Envoyer de l’argent'));
-    await tester.pumpAndSettle();
-    expect(find.text('Confirmer'), findsNothing);
-    expect(find.text('Recevoir de l’argent'), findsOneWidget);
+    expect(find.text('Envoyer de l’argent'), findsNothing);
+    expect(find.text('Recevoir de l’argent'), findsNothing);
+    expect(find.text('Transférer depuis le solde principal'), findsOneWidget);
+    expect(find.text('Transférer vers le solde principal'), findsOneWidget);
+    await tester.tap(find.text('Dépôt'));
+    expect(deposited, isTrue);
+    await tester.tap(find.text('Retrait'));
+    expect(withdrawn, isTrue);
   });
 }

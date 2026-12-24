@@ -7,6 +7,7 @@ enum CryptoFailure {
   alreadyOwned,
   realMoneyUnavailable,
   clockRollback,
+  operationsSuspended,
 }
 
 class CryptoResult {

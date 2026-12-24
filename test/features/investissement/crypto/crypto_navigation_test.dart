@@ -50,16 +50,26 @@ void main() {
     }
 
     await settle();
-    await tap(find.text('Crypto'));
+    await tester.tap(find.text('Crypto'));
+    await tester.pump();
+    expect(find.text('Initialisation du marché Crypto…'), findsOneWidget);
     await settle();
     expect(find.text('Compte Crypto'), findsOneWidget);
     expect(find.text('0,00 Lira'), findsOneWidget);
     expect(find.text('‹'), findsNothing);
 
-    await tap(find.text('Déposer'));
+    await tap(find.text('Dépôt'));
     await tester.enterText(find.byType(TextField), '50000');
     await tester.pump();
-    await tap(find.widgetWithText(FilledButton, 'Déposer'));
+    await tap(find.widgetWithText(FilledButton, 'Dépôt'));
+    expect(find.text('Opération réussie'), findsOneWidget);
+    expect(find.textContaining('Solde Compte Crypto'), findsOneWidget);
+    await tap(find.text('Retour à l’accueil'));
+
+    await tap(find.text('Retrait'));
+    await tester.enterText(find.byType(TextField), '12000');
+    await tester.pump();
+    await tap(find.widgetWithText(FilledButton, 'Retrait'));
     expect(find.text('Opération réussie'), findsOneWidget);
     await tap(find.text('Retour à l’accueil'));
 
@@ -71,7 +81,10 @@ void main() {
     expect(
       tester
           .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Bientôt disponible (argent réel)'),
+            find.widgetWithText(
+              FilledButton,
+              'Bientôt disponible (argent réel)',
+            ),
           )
           .onPressed,
       isNull,
@@ -92,7 +105,9 @@ void main() {
     await tap(find.text('☆'));
     expect(find.text('★'), findsOneWidget);
     await tap(find.text('Acheter'));
-    await tester.enterText(find.byType(TextField), '1000');
+    await tester.tap(find.text('Quantité'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '0.0001');
     await tester.pump();
     await tap(find.text('Confirmer l’achat'));
     expect(find.text('Récapitulatif'), findsOneWidget);

@@ -22,6 +22,7 @@ void main() {
     final providers = StocksProviders(_FakeStocksApi());
     addTearDown(controller.dispose);
     addTearDown(providers.dispose);
+    await providers.refresh();
     await tester.pumpWidget(
       MaterialApp(
         home: WalletModule(
@@ -59,6 +60,29 @@ void main() {
     await tester.tap(find.byTooltip('Retour'));
     await tester.pump();
     expect(find.byType(WalletHomeScreen), findsOneWidget);
+
+    await tester.tap(find.text('Dépôt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Montant à déposer'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Dépôt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opération réussie'), findsOneWidget);
+    await tester.tap(find.text('Retour à l’accueil'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Services'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retrait'));
+    await tester.pumpAndSettle();
+    expect(find.text('Montant à retirer'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '50');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Retrait'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opération réussie'), findsOneWidget);
+    expect(find.textContaining('Solde Compte Titres'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -90,18 +114,30 @@ class _FakeStocksApi implements StocksApi {
     volatility: MarketVolatility.medium,
     growth: false,
   );
+  int stocksBalanceMinor = 0;
+  int checkingBalanceMinor = 100000;
 
   @override
-  Future<int> getStocksCashMinor() async => 0;
+  Future<int> getStocksCashMinor() async => stocksBalanceMinor;
 
   @override
-  Future<int> getCheckingCashMinor() async => 100000;
+  Future<int> getCheckingCashMinor() async => checkingBalanceMinor;
 
   @override
-  Future<bool> depositToStocks(int amountMinor) async => true;
+  Future<bool> depositToStocks(int amountMinor) async {
+    if (amountMinor > checkingBalanceMinor) return false;
+    checkingBalanceMinor -= amountMinor;
+    stocksBalanceMinor += amountMinor;
+    return true;
+  }
 
   @override
-  Future<bool> withdrawFromStocks(int amountMinor) async => true;
+  Future<bool> withdrawFromStocks(int amountMinor) async {
+    if (amountMinor > stocksBalanceMinor) return false;
+    stocksBalanceMinor -= amountMinor;
+    checkingBalanceMinor += amountMinor;
+    return true;
+  }
 
   @override
   Future<List<StockQuote>> getQuotes() async => [

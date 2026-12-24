@@ -11,7 +11,7 @@ import 'package:solaris/features/wallet/state/wallet_controller.dart';
 import 'package:solaris/features/wallet/ui/wallet_home_screen.dart';
 
 void main() {
-  testWidgets('Bourse keeps account, market and portfolio in one workspace', (
+  testWidgets('account links open market and portfolio without inner tabs', (
     tester,
   ) async {
     const stock = StockDefinition(
@@ -52,17 +52,51 @@ void main() {
     expect(find.text('Compte Titres'), findsOneWidget);
     expect(find.text('123,45 Lira'), findsOneWidget);
     expect(find.text('999,99 Lira'), findsNothing);
+    expect(find.text('Bourse'), findsNothing);
+    expect(find.text('Compte'), findsNothing);
+    expect(find.text('Marché'), findsNothing);
+    expect(find.text('Mes actions'), findsOneWidget);
 
-    await tester.tap(find.text('Marché'));
+    await tester.tap(find.text('Dépôt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Montant à déposer'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '50');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Dépôt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opération réussie'), findsOneWidget);
+    await tester.tap(find.text('Retour à l’accueil'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Retrait'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '10');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Retrait'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opération réussie'), findsOneWidget);
+    await tester.tap(find.text('Retour à l’accueil'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Voir les actions').first);
     await tester.pumpAndSettle();
     expect(find.byType(StockMarketScreen), findsOneWidget);
     expect(find.text('TEST'), findsNWidgets(2));
+    expect(find.byTooltip('Retour'), findsOneWidget);
 
-    await tester.tap(find.text('Mes actions'));
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletHomeScreen), findsOneWidget);
+
+    final portfolioLink = find.textContaining('Voir les actions').last;
+    await tester.ensureVisible(portfolioLink);
+    await tester.pumpAndSettle();
+    await tester.tap(portfolioLink);
     await tester.pumpAndSettle();
     expect(find.byType(MyPortfolioScreen), findsOneWidget);
+    expect(find.text('Mes actions'), findsOneWidget);
 
-    await tester.tap(find.text('Compte'));
+    await tester.tap(find.byTooltip('Retour'));
     await tester.pumpAndSettle();
     expect(find.byType(WalletHomeScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -88,18 +122,30 @@ class _FakeStocksApi implements StocksApi {
   _FakeStocksApi(this.quote);
 
   final StockQuote quote;
+  int stocksBalanceMinor = 0;
+  int checkingBalanceMinor = 100000;
 
   @override
   Future<int> advanceMarket() async => 0;
 
   @override
-  Future<bool> depositToStocks(int amountMinor) async => true;
+  Future<bool> depositToStocks(int amountMinor) async {
+    if (amountMinor > checkingBalanceMinor) return false;
+    checkingBalanceMinor -= amountMinor;
+    stocksBalanceMinor += amountMinor;
+    return true;
+  }
 
   @override
-  Future<bool> withdrawFromStocks(int amountMinor) async => true;
+  Future<bool> withdrawFromStocks(int amountMinor) async {
+    if (amountMinor > stocksBalanceMinor) return false;
+    stocksBalanceMinor -= amountMinor;
+    checkingBalanceMinor += amountMinor;
+    return true;
+  }
 
   @override
-  Future<int> getCheckingCashMinor() async => 100000;
+  Future<int> getCheckingCashMinor() async => checkingBalanceMinor;
 
   @override
   Future<List<StockCandle>> getCandles(
@@ -120,7 +166,7 @@ class _FakeStocksApi implements StocksApi {
   Future<List<StockQuote>> getQuotes() async => [quote];
 
   @override
-  Future<int> getStocksCashMinor() async => 0;
+  Future<int> getStocksCashMinor() async => stocksBalanceMinor;
 
   @override
   Future<OrderResult> buy(StockDefinition stock, int quantity) async =>
