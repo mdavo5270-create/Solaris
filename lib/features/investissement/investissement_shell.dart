@@ -11,11 +11,13 @@ class InvestissementShell extends StatefulWidget {
     this.bourseModule,
     this.immobilierModule,
     this.cryptoModule,
+    this.active = true,
   });
 
   final Widget? bourseModule;
   final Widget? immobilierModule;
   final Widget? cryptoModule;
+  final bool active;
 
   @override
   State<InvestissementShell> createState() => _InvestissementShellState();
@@ -37,14 +39,16 @@ class _InvestissementShellState extends State<InvestissementShell> {
   Widget build(BuildContext context) {
     final children = <Widget>[
       _visited.contains(0)
-          ? widget.bourseModule ?? BourseModule(active: _selectedIndex == 0)
+          ? widget.bourseModule ??
+                BourseModule(active: widget.active && _selectedIndex == 0)
           : const SizedBox.shrink(),
       _visited.contains(1)
           ? widget.immobilierModule ??
-                ImmobilierModule(active: _selectedIndex == 1)
+                ImmobilierModule(active: widget.active && _selectedIndex == 1)
           : const SizedBox.shrink(),
       _visited.contains(2)
-          ? widget.cryptoModule ?? CryptoModule(active: _selectedIndex == 2)
+          ? widget.cryptoModule ??
+                CryptoModule(active: widget.active && _selectedIndex == 2)
           : const SizedBox.shrink(),
     ];
 

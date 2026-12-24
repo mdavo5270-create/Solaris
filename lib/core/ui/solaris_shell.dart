@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../database/daos/account_dao.dart';
+import '../../features/hub/hub_module.dart';
 import '../../features/investissement/investissement_shell.dart';
 import '../../features/patrimoine/patrimoine_module.dart';
 import '../theme/app_theme.dart';
 
 class SolarisShell extends StatefulWidget {
-  const SolarisShell({super.key});
+  const SolarisShell({super.key, this.hubAccountDao});
+
+  final AccountDao? hubAccountDao;
 
   @override
   State<SolarisShell> createState() => _SolarisShellState();
@@ -19,7 +23,7 @@ class _SolarisShellState extends State<SolarisShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       _visited.contains(0)
-          ? const InvestissementShell()
+          ? InvestissementShell(active: _selectedIndex == 0)
           : const SizedBox.shrink(),
       _visited.contains(1)
           ? const _DestinationPlaceholder(
@@ -29,10 +33,9 @@ class _SolarisShellState extends State<SolarisShell> {
             )
           : const SizedBox.shrink(),
       _visited.contains(2)
-          ? const _DestinationPlaceholder(
-              title: 'Hub',
-              subtitle: 'Bientôt disponible',
-              icon: Icons.home_rounded,
+          ? HubModule(
+              active: _selectedIndex == 2,
+              accountDao: widget.hubAccountDao,
             )
           : const SizedBox.shrink(),
       _visited.contains(3)
