@@ -37,7 +37,6 @@ class _ImmoHomeScreenState extends State<ImmoHomeScreen> {
         children: [
           FlipCard(
             showBack: _showBack,
-            onTap: () => setState(() => _showBack = !_showBack),
             front: ImmoCardFront(
               snapshot: snapshot,
               cardId: snapshot.selectedCardId,
@@ -60,34 +59,11 @@ class _ImmoHomeScreenState extends State<ImmoHomeScreen> {
                 ),
               ),
             ),
-            back: ImmoCardBack(snapshot: snapshot, card: snapshot.selectedCard),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ImmoButton(
-                  label: 'Dépôt',
-                  onPressed: () => openImmoTransfer(
-                    context,
-                    widget.controller,
-                    TransferDirection.deposit,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ImmoButton(
-                  label: 'Retrait',
-                  secondary: true,
-                  onPressed: () => openImmoTransfer(
-                    context,
-                    widget.controller,
-                    TransferDirection.withdraw,
-                  ),
-                ),
-              ),
-            ],
+            back: ImmoCardBack(
+              snapshot: snapshot,
+              card: snapshot.selectedCard,
+              onFlip: () => setState(() => _showBack = !_showBack),
+            ),
           ),
           const SizedBox(height: 12),
           _BigTile(

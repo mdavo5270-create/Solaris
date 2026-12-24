@@ -17,5 +17,6 @@ abstract interface class ImmoRepository {
   Future<ImmoResult> toggleEquippedBadge({
     required String cardId,
     required String badgeId,
+    int? slotIndex,
   });
 }

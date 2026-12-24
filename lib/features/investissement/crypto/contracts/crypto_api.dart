@@ -87,8 +87,10 @@ abstract interface class CryptoApi {
 
   Future<QuoteLock> lockQuote(String symbol);
   CryptoOrder previewBuy(QuoteLock lock, int amountMinor);
+  CryptoOrder previewBuyUnits(QuoteLock lock, int units);
   CryptoOrder previewSell(QuoteLock lock, int units);
   Future<CryptoResult> buy(QuoteLock lock, int amountMinor);
+  Future<CryptoResult> buyUnits(QuoteLock lock, int units);
   Future<CryptoResult> sell(QuoteLock lock, int units);
   Future<CryptoResult> buyCollectible(String id);
   Future<void> setFavorite(String symbol, bool favorite);

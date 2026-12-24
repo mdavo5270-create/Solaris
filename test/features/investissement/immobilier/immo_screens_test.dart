@@ -54,13 +54,17 @@ void main() {
     usePhone(tester);
     final repository = _FakeRepository(catalog)
       ..badges.add('first_roof')
-      ..equippedByCard['base'] = {'first_roof'};
+      ..equippedByCard['base'] = {'first_roof'}
+      ..equippedSlotsByCard['base'] = {'first_roof': 0};
     final immo = await controller(repository: repository);
     await tester.pumpWidget(
       MaterialApp(home: ImmoHomeScreen(controller: immo)),
     );
 
     expect(find.byTooltip('Sans contact'), findsOneWidget);
+    await tester.tap(find.byType(ImmoCardFront));
+    await tester.pumpAndSettle();
+    expect(find.byType(ImmoCardBack), findsNothing);
     await tester.tap(find.byTooltip('Sans contact'));
     await tester.pumpAndSettle();
     expect(find.byType(ImmoCardBack), findsOneWidget);
@@ -170,6 +174,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'Badges permet de choisir un emplacement et retire le bouton si plein',
+    (tester) async {
+      usePhone(tester);
+      final repository = _FakeRepository(catalog)
+        ..badges.addAll(['first_roof', 'landlord']);
+      final immo = await controller(repository: repository);
+      await tester.pumpWidget(
+        MaterialApp(home: BadgesScreen(controller: immo)),
+      );
+
+      await tester.tap(find.text('Équiper').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Choisir un emplacement'), findsOneWidget);
+      await tester.tap(find.text('Emplacement 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retirer'), findsOneWidget);
+
+      await tester.tap(find.text('Équiper').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('La carte Base est pleine'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('Mon bien propose Améliorations et Vendre', (tester) async {
     usePhone(tester);
     await tester.pumpWidget(
@@ -204,10 +233,14 @@ void main() {
     expect(find.text('Immobilier'), findsNothing);
     expect(find.text('Déposer'), findsNothing);
     expect(find.text('Retirer'), findsNothing);
-    expect(find.text('Dépôt'), findsOneWidget);
-    expect(find.text('Retrait'), findsOneWidget);
+    expect(find.text('Dépôt'), findsNothing);
+    expect(find.text('Retrait'), findsNothing);
     expect(find.byTooltip('Services'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Services'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dépôt'), findsOneWidget);
+    expect(find.text('Retrait'), findsOneWidget);
     await tester.tap(find.text('Dépôt'));
     await tester.pumpAndSettle();
     expect(find.text('Montant à déposer'), findsOneWidget);
@@ -221,6 +254,8 @@ void main() {
     await tester.tap(find.text('Retour à l’accueil'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('Services'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Retrait'));
     await tester.pumpAndSettle();
     expect(find.text('Montant à retirer'), findsOneWidget);
@@ -289,6 +324,7 @@ class _FakeRepository implements ImmoRepository {
   final List<PropertyDefinition> catalog;
   final Set<String> badges = {};
   final Map<String, Set<String>> equippedByCard = {};
+  final Map<String, Map<String, int>> equippedSlotsByCard = {};
   int _immoBalanceMinor = 0;
   int _checkingBalanceMinor = 100000000;
 
@@ -317,6 +353,10 @@ class _FakeRepository implements ImmoRepository {
     cardNumbers: const {'base': '1234567890123456'},
     equippedBadgesByCard: {
       for (final entry in equippedByCard.entries) entry.key: {...entry.value},
+    },
+    equippedBadgeSlotsByCard: {
+      for (final entry in equippedSlotsByCard.entries)
+        entry.key: {...entry.value},
     },
   );
 
@@ -356,16 +396,37 @@ class _FakeRepository implements ImmoRepository {
   Future<ImmoResult> toggleEquippedBadge({
     required String cardId,
     required String badgeId,
+    int? slotIndex,
   }) async {
     final card = ImmoCard.byId(cardId);
     if (!isCardUnlocked(card, badges)) return ImmoResult.cardLocked;
     if (!badges.contains(badgeId)) return ImmoResult.badgeLocked;
     final equipped = equippedByCard.putIfAbsent(cardId, () => <String>{});
-    if (equipped.remove(badgeId)) return ImmoResult.done;
+    final slots = equippedSlotsByCard.putIfAbsent(
+      cardId,
+      () => <String, int>{},
+    );
+    if (equipped.remove(badgeId)) {
+      slots.remove(badgeId);
+      return ImmoResult.done;
+    }
     if (equipped.length >= card.maxBadgeSlots) {
       return ImmoResult.badgeSlotsFull;
     }
+    final usedSlots = slots.values.toSet();
+    final targetSlot =
+        slotIndex ??
+        List<int>.generate(
+          card.maxBadgeSlots,
+          (index) => index,
+        ).firstWhere((index) => !usedSlots.contains(index), orElse: () => -1);
+    if (targetSlot < 0 ||
+        targetSlot >= card.maxBadgeSlots ||
+        usedSlots.contains(targetSlot)) {
+      return ImmoResult.badgeSlotsFull;
+    }
     equipped.add(badgeId);
+    slots[badgeId] = targetSlot;
     return ImmoResult.done;
   }
 }

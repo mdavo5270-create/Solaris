@@ -113,12 +113,10 @@ class MarketTierScreen extends StatelessWidget {
               return PropertyRow(
                 key: ValueKey(property.id),
                 property: property,
-                priceMinor: property.priceMinor,
+                priceMinor: snapshot.marketPriceMinor(property),
                 details:
                     '${property.bedrooms} ch. · ${property.bathrooms} bains · '
                     '${property.areaM2} m²${owned ? ' · Possédé' : ''}',
-                favorite: snapshot.favorites.contains(property.id),
-                onToggleFavorite: () => controller.toggleFavorite(property.id),
                 onTap: () => pushImmo(
                   context,
                   PropertyDetailScreen(

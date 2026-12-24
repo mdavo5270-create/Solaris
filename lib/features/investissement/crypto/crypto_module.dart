@@ -10,12 +10,13 @@ import 'ui/theme/crypto_theme.dart';
 /// Point d'entrée autonome (onglet Investissement → Crypto) :
 /// `Navigator.push(context, MaterialPageRoute(builder: (_) => const CryptoModule()))`
 class CryptoModule extends StatefulWidget {
-  const CryptoModule({super.key, this.controller});
+  const CryptoModule({super.key, this.controller, this.active = true});
 
   static const routeName = '/investissement/crypto';
 
   /// Injecté par les tests ; sinon créé sur la base de l'application.
   final CryptoController? controller;
+  final bool active;
 
   @override
   State<CryptoModule> createState() => _CryptoModuleState();
@@ -29,6 +30,19 @@ class _CryptoModuleState extends State<CryptoModule> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CryptoModule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active && widget.active) {
+      final controller = _controller;
+      if (controller != null) _refreshOnActivate(controller);
+    }
+  }
+
+  Future<void> _refreshOnActivate(CryptoController controller) async {
+    await controller.refresh();
   }
 
   Future<void> _load() async {
@@ -76,7 +90,18 @@ class _CryptoModuleState extends State<CryptoModule> {
         ),
       );
     } else if (controller == null) {
-      child = const Scaffold(body: Center(child: CircularProgressIndicator()));
+      child = const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Initialisation du marché Crypto…'),
+            ],
+          ),
+        ),
+      );
     } else {
       child = CryptoHomeScreen(
         controller: controller,

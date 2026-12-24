@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_catalog_loader.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_definition.dart';
+import 'package:solaris/features/investissement/crypto/data/crypto_dao.dart';
 import 'package:solaris/features/investissement/crypto/rules/execution/crypto_order_validator.dart';
 import 'package:solaris/features/investissement/crypto/rules/pricing/crypto_candles_builder.dart';
 import 'package:solaris/features/investissement/crypto/rules/pricing/crypto_price_engine.dart';
@@ -56,6 +57,23 @@ void main() {
         expect(await b.service.candles('BTC', range), first);
         expect(await c.service.candles('BTC', range), isNot(first));
       }
+    });
+
+    test('historique compact garde le même cours de clôture', () async {
+      final h = await openHarness(seed: 42);
+      final asset = h.service.catalog.asset('BTC');
+      const engine = CryptoPriceEngine(42);
+      final detailed = engine.candle(asset, 120, asset.priceMinor);
+      final compact = engine.candle(
+        asset,
+        120,
+        asset.priceMinor,
+        includeIntrahourDetails: false,
+      );
+
+      expect(compact.closeMinor, detailed.closeMinor);
+      expect(compact.highMinor, greaterThanOrEqualTo(compact.closeMinor));
+      expect(compact.lowMinor, lessThanOrEqualTo(compact.closeMinor));
     });
 
     test('indépendant de la fréquence de mise à jour', () async {
@@ -170,6 +188,27 @@ void main() {
     });
   });
 
+  test(
+    'un achat par quantité exécute exactement les unités demandées',
+    () async {
+      final h = await openHarness();
+      const depositMinor = 10000000;
+      await h.service.deposit(depositMinor);
+      final lock = await h.service.lockQuote('ETH');
+      final asset = h.service.catalog.asset('ETH');
+      final units = BigInt.from(10).pow(asset.decimals).toInt();
+      final order = h.service.previewBuyUnits(lock, units);
+
+      expect(order.units, units);
+      expect(order.totalMinor, lessThanOrEqualTo(depositMinor));
+      expect((await h.service.buyUnits(lock, units)).isSuccess, isTrue);
+
+      final snapshot = await h.service.snapshot();
+      expect(snapshot.quote('ETH').heldUnits, units);
+      expect(snapshot.cryptoMinor, depositMinor - order.totalMinor);
+    },
+  );
+
   group('4. Vente', () {
     test('limitée à la quantité détenue, met à jour stock et solde', () async {
       final h = await openHarness();
@@ -203,9 +242,11 @@ void main() {
         'un gros ordre affiche un impact appliqué au prix d’exécution',
         () async {
           final h = await openHarness();
+          await h.service.snapshot();
+          await h.dao.setAvailable('BTC', 100000);
           final lock = await h.service.lockQuote('BTC');
-          final small = h.service.previewBuy(lock, 1000);
-          final large = h.service.previewBuy(lock, 1000000000);
+          final small = h.service.previewBuyUnits(lock, 1000);
+          final large = h.service.previewBuyUnits(lock, 100000);
           expect(large.impactBps, greaterThan(small.impactBps));
           expect(large.executionPriceMinor, greaterThan(lock.priceMinor));
         },
@@ -251,22 +292,37 @@ void main() {
       expect((await h.service.snapshot()).owned, isEmpty);
     });
 
-    test('un NFT ne peut être acheté qu’une fois', () async {
+    test('un NFT est payé en ETH et ne peut être acheté qu’une fois', () async {
       final h = await openHarness();
+      await h.service.deposit(50000000);
       expect(
         (await h.service.buyCollectible('nft_1')).failure,
-        CryptoFailure.insufficientFunds,
+        CryptoFailure.insufficientHoldings,
       );
-      await h.service.deposit(50000000);
+      final eth = h.service.catalog.asset('ETH');
+      final lock = await h.service.lockQuote('ETH');
+      expect(
+        (await h.service.buyUnits(
+          lock,
+          BigInt.from(10).pow(eth.decimals).toInt(),
+        )).isSuccess,
+        isTrue,
+      );
+      final unitsBeforeNft = (await h.service.snapshot())
+          .quote('ETH')
+          .heldUnits;
+      final liraBeforeNft = (await h.service.snapshot()).cryptoMinor;
       expect((await h.service.buyCollectible('nft_1')).isSuccess, isTrue);
-      final after = (await h.service.snapshot()).cryptoMinor;
+      final after = (await h.service.snapshot()).quote('ETH').heldUnits;
       expect(
         (await h.service.buyCollectible('nft_1')).failure,
         CryptoFailure.alreadyOwned,
       );
       final s = await h.service.snapshot();
       expect(s.owned, {'nft_1'});
-      expect(s.cryptoMinor, after);
+      expect(after, lessThan(unitsBeforeNft));
+      expect(s.quote('ETH').heldUnits, after);
+      expect(s.cryptoMinor, liraBeforeNft);
     });
   });
 
@@ -307,8 +363,46 @@ void main() {
         hasLength(10),
       );
       expect(catalog.asset('BNB').btcBetaBps, 90);
-      expect(catalog.asset('BNB').availableUnits, 500000000);
+      expect(catalog.asset('BTC').availableUnits, greaterThan(50000000000));
+      expect(
+        catalog.asset('BNB').availableUnits,
+        catalog.asset('BNB').circulatingSupply *
+            10 *
+            BigInt.from(10).pow(catalog.asset('BNB').decimals).toInt() ~/
+            100,
+      );
       expect(CryptoDetailOwnedScreen.share(1250, 10000), '12,5 %');
+    });
+
+    test('met à niveau une fois le stock crypto déjà persisté', () async {
+      final h = await openHarness();
+      final btc = h.service.catalog.asset('BTC');
+      final currentHour = h.clock.now.millisecondsSinceEpoch ~/ 3600000;
+      const heldUnits = 200000000;
+      await h.dao.saveMarket(
+        MarketRow(
+          symbol: btc.symbol,
+          seed: 7,
+          hour: currentHour,
+          hourOpenMinor: btc.priceMinor,
+          step: 1,
+          priceMinor: btc.priceMinor,
+          availableUnits: 500 * 100000000,
+        ),
+      );
+      await h.dao.savePosition(btc.symbol, heldUnits, 1000);
+
+      await h.service.sync();
+      expect(
+        (await h.service.snapshot()).quote('BTC').availableUnits,
+        btc.availableUnits - heldUnits,
+      );
+      expect(await h.dao.catalogVersion(), 2);
+
+      await h.dao.setAvailable(btc.symbol, 0);
+      h.clock.advance(const Duration(minutes: 1));
+      await h.service.sync();
+      expect((await h.service.snapshot()).quote('BTC').availableUnits, 0);
     });
 
     test('rejette doublon, prix nul et stock négatif', () {

@@ -57,7 +57,7 @@ class PropertyDetailScreen extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                PriceText(property.priceMinor, size: 22),
+                PriceText(snapshot.marketPriceMinor(property), size: 22),
                 Text(
                   '⌖ ${property.location}',
                   style: const TextStyle(color: ImmoColors.muted),

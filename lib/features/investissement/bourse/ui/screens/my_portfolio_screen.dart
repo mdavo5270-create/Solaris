@@ -11,10 +11,12 @@ class MyPortfolioScreen extends StatefulWidget {
     super.key,
     required this.providers,
     this.active = true,
+    this.showAppBar = false,
   });
 
   final StocksProviders providers;
   final bool active;
+  final bool showAppBar;
 
   @override
   State<MyPortfolioScreen> createState() => _MyPortfolioScreenState();
@@ -63,8 +65,9 @@ class _MyPortfolioScreenState extends State<MyPortfolioScreen> {
         return rightQuote.change24hBps.compareTo(leftQuote.change24hBps);
       });
 
+    final Widget content;
     if (positions.isEmpty) {
-      return Center(
+      content = Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(
@@ -94,34 +97,50 @@ class _MyPortfolioScreenState extends State<MyPortfolioScreen> {
           ),
         ),
       );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-      itemCount: positions.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final position = positions[index];
-        final quote = widget.providers.quotes.firstWhere(
-          (item) => item.stock.ticker == position.stock.ticker,
-        );
-        return StockCardItem(
-          key: ValueKey(position.stock.ticker),
-          quote: quote,
-          providers: widget.providers,
-          rank: index + 1,
-          positionLabel: position.stock.name,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => StockPositionDetailScreen(
-                providers: widget.providers,
-                position: position,
-                quote: quote,
+    } else {
+      content = ListView.separated(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+        itemCount: positions.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (context, index) {
+          final position = positions[index];
+          final quote = widget.providers.quotes.firstWhere(
+            (item) => item.stock.ticker == position.stock.ticker,
+          );
+          return StockCardItem(
+            key: ValueKey(position.stock.ticker),
+            quote: quote,
+            providers: widget.providers,
+            rank: index + 1,
+            positionLabel: position.stock.name,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => StockPositionDetailScreen(
+                  providers: widget.providers,
+                  position: position,
+                  quote: quote,
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      );
+    }
+
+    if (!widget.showAppBar) return content;
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A0B0E),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0A0B0E),
+        foregroundColor: Colors.white,
+        title: const Text('Mes actions'),
+        leading: IconButton(
+          tooltip: 'Retour',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+      ),
+      body: content,
     );
   }
 }

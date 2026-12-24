@@ -42,14 +42,16 @@ class _CryptoCollectibleViewState extends State<CryptoCollectibleView> {
       final skin = item.kind == CollectibleKind.skin;
       final data = widget.controller.snapshot!;
       final owned = data.owned.contains(item.id);
+      final priceAsset = skin
+          ? null
+          : widget.controller.api.catalog.asset(item.priceCurrency!);
+      final purchaseLabel = skin
+          ? 'Achat hors-jeu indisponible'
+          : 'Acheter avec ${priceAsset!.symbol}';
       return CryptoPage(
         footer: [
           CryptoButton(
-            owned
-                ? 'Déjà possédé'
-                : skin
-                ? 'Bientôt disponible (argent réel)'
-                : 'Acheter',
+            owned ? 'Déjà possédé' : purchaseLabel,
             onTap: owned || skin || _busy
                 ? null
                 : () => _buy(skin ? CryptoOperation.skin : CryptoOperation.nft),
@@ -66,9 +68,10 @@ class _CryptoCollectibleViewState extends State<CryptoCollectibleView> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: item.image == null
-                ? Text(
-                    skin ? '[Aperçu du skin dans BERM]' : '[Image du NFT]',
-                    style: cryptoText(14, color: CryptoColors.muted),
+                ? Icon(
+                    Icons.image_not_supported_outlined,
+                    size: 52,
+                    color: CryptoColors.muted,
                   )
                 : Image.asset(item.image!, fit: BoxFit.contain),
           ),
@@ -80,7 +83,9 @@ class _CryptoCollectibleViewState extends State<CryptoCollectibleView> {
                   }
                 : {
                     'Collection': item.collection,
-                    'Prix': lira(item.priceMinor),
+                    'Prix':
+                        '${quantity(priceAsset!, item.priceUnits!)} '
+                        '${priceAsset.symbol}',
                     'Exemplaire': 'Unique',
                   },
           ),

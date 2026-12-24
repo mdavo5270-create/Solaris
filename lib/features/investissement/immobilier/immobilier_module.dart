@@ -38,7 +38,33 @@ class _ImmobilierModuleState extends State<ImmobilierModule> {
   @override
   void didUpdateWidget(covariant ImmobilierModule oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _controller?.refresh();
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      final controller = _controller;
+      if (controller != null) {
+        _refreshOnActivate(controller);
+        _startTicker(controller);
+      }
+    } else {
+      _ticker?.stop();
+    }
+  }
+
+  Future<void> _refreshOnActivate(ImmobilierController controller) async {
+    try {
+      await controller.refresh();
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Solaris property balance refresh',
+          context: ErrorDescription(
+            'while refreshing the account after returning to Immobilier',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _load() async {
@@ -57,6 +83,12 @@ class _ImmobilierModuleState extends State<ImmobilierModule> {
   /// Versement automatique des loyers tant que le module est ouvert.
   void _start(ImmobilierController controller) {
     _controller = controller;
+    if (!widget.active) return;
+    _startTicker(controller);
+  }
+
+  void _startTicker(ImmobilierController controller) {
+    _ticker?.stop();
     _ticker = GameTicker(
       interval: const Duration(seconds: 50),
       onTick: controller.refresh,

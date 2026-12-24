@@ -63,7 +63,9 @@ class CryptoCollectible {
     required this.kind,
     required this.name,
     required this.collection,
-    required this.priceMinor,
+    this.priceMinor,
+    this.priceCurrency,
+    this.priceUnits,
     this.image,
   });
 
@@ -71,7 +73,9 @@ class CryptoCollectible {
   final CollectibleKind kind;
   final String name;
   final String collection;
-  final int priceMinor;
+  final int? priceMinor;
+  final String? priceCurrency;
+  final int? priceUnits;
 
   /// Chemin d'asset du visuel final, quand il existera.
   final String? image;

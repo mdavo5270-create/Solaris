@@ -57,6 +57,9 @@ void main() {
     expect(find.text('Marché'), findsNothing);
     expect(find.text('Mes actions'), findsOneWidget);
 
+    expect(find.text('Dépôt'), findsNothing);
+    await tester.tap(find.byTooltip('Services'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Dépôt'));
     await tester.pumpAndSettle();
     expect(find.text('Montant à déposer'), findsOneWidget);
@@ -78,6 +81,9 @@ void main() {
     await tester.tap(find.text('Retour à l’accueil'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletHomeScreen), findsOneWidget);
     await tester.tap(find.textContaining('Voir les actions').first);
     await tester.pumpAndSettle();
     expect(find.byType(StockMarketScreen), findsOneWidget);

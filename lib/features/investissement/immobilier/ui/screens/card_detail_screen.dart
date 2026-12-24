@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/money_format.dart';
 import '../../application/immobilier_controller.dart';
 import '../../rules/badge_rules.dart';
 import '../../rules/card_rules.dart';
@@ -8,7 +9,7 @@ import '../widgets/immo_badge_slot.dart';
 import '../widgets/immo_card_visual.dart';
 import '../widgets/immo_widgets.dart';
 
-/// Écrans 4 et 5 : recto d’une carte, puis dos au toucher.
+/// Détail et conditions de déblocage d’une carte.
 class CardDetailScreen extends StatefulWidget {
   const CardDetailScreen({
     super.key,
@@ -39,6 +40,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
       controller: widget.controller,
       title: _showBack ? 'Dos de la carte' : 'Carte ${card.name}',
       builder: (context, snapshot) {
+        final cardUnlocked = isCardUnlocked(card, snapshot.badges);
         final selected = snapshot.selectedCardId == card.id;
         final equipped = snapshot.equippedBadgesFor(card.id);
         final slotsFull = equipped.length >= card.maxBadgeSlots;
@@ -47,24 +49,38 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
           children: [
             FlipCard(
               showBack: _showBack,
-              onTap: () => setState(() => _showBack = !_showBack),
               front: ImmoCardFront(
                 snapshot: snapshot,
                 cardId: card.id,
                 title: 'Carte ${card.name}',
                 onFlip: () => setState(() => _showBack = !_showBack),
               ),
-              back: ImmoCardBack(snapshot: snapshot, card: card),
+              back: ImmoCardBack(
+                snapshot: snapshot,
+                card: card,
+                onFlip: () => setState(() => _showBack = !_showBack),
+              ),
             ),
             const SizedBox(height: 16),
             Text(
-              _showBack
-                  ? 'Touchez la carte pour revenir à la face avant.'
+              !cardUnlocked
+                  ? 'Carte verrouillée. Condition : '
+                        '${ImmoBadge.byId(card.badgeId).condition}'
+                  : _showBack
+                  ? 'Appuyez sur Sans contact pour revenir à la face avant.'
                   : '${card.description} $advantage',
               style: const TextStyle(color: ImmoColors.muted, height: 1.4),
             ),
+            const SizedBox(height: 8),
+            Text(
+              card.earningsCapMinor == null
+                  ? 'Plafond des loyers et gains : illimité.'
+                  : 'Plafond des loyers et gains crédités : '
+                        '${formatLira(card.earningsCapMinor!)} de solde.',
+              style: const TextStyle(color: ImmoColors.gold, height: 1.4),
+            ),
             const SizedBox(height: 16),
-            if (!_showBack)
+            if (cardUnlocked && !_showBack)
               ImmoButton(
                 label: selected ? 'Carte sélectionnée' : 'Utiliser cette carte',
                 onPressed: selected
@@ -78,21 +94,24 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                         }
                       },
               ),
-            const SizedBox(height: 18),
-            Text(
-              'Badges équipés : ${equipped.length} / ${card.maxBadgeSlots}',
-              style: const TextStyle(
-                color: ImmoColors.gold,
-                fontWeight: FontWeight.w800,
+            if (cardUnlocked) ...[
+              const SizedBox(height: 18),
+              Text(
+                'Badges équipés : ${equipped.length} / ${card.maxBadgeSlots}',
+                style: const TextStyle(
+                  color: ImmoColors.gold,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
+              const SizedBox(height: 8),
+            ],
             for (final badge in ImmoBadge.badges)
               Builder(
                 builder: (context) {
-                  final unlocked = snapshot.badges.contains(badge.id);
+                  final badgeUnlocked = snapshot.badges.contains(badge.id);
                   final active = equipped.contains(badge.id);
-                  final canToggle = unlocked && (active || !slotsFull);
+                  final canToggle =
+                      cardUnlocked && badgeUnlocked && (active || !slotsFull);
                   return ImmoTile(
                     onTap: canToggle
                         ? () async {
@@ -110,7 +129,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                       contentPadding: EdgeInsets.zero,
                       leading: ImmoBadgeSlot(
                         badgeId: badge.id,
-                        unlocked: unlocked,
+                        unlocked: badgeUnlocked,
                         active: active,
                         size: 34,
                       ),
@@ -119,13 +138,13 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                         style: TextStyle(
                           color: active
                               ? ImmoColors.gold
-                              : unlocked
+                              : badgeUnlocked
                               ? ImmoColors.text
                               : ImmoColors.muted,
                         ),
                       ),
                       subtitle: Text(
-                        !unlocked
+                        !badgeUnlocked
                             ? 'Verrouillé · ${badge.condition}'
                             : active
                             ? 'Équipé · toucher pour retirer'
@@ -135,7 +154,7 @@ class _CardDetailScreenState extends State<CardDetailScreen> {
                         style: const TextStyle(color: ImmoColors.muted),
                       ),
                       trailing: Text(
-                        !unlocked
+                        !badgeUnlocked
                             ? 'Verrouillé'
                             : active
                             ? 'Retirer'

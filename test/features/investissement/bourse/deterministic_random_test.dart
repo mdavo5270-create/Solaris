@@ -44,4 +44,42 @@ void main() {
     expect(second, first);
     expect(first, greaterThan(0));
   });
+
+  test(
+    'each macro regime still produces a mix of rising and falling stocks',
+    () {
+      const pipeline = PricePipeline();
+      final stocks = [
+        for (var index = 0; index < 24; index++)
+          StockDefinition(
+            ticker: 'T$index',
+            name: 'Société $index',
+            sector: 'Technologie',
+            initialPriceMinor: 100000,
+            totalShares: 100000,
+            floatShares: 80000,
+            dividendYieldBps: 0,
+            betaBps: 45 + index * 3,
+            volatility: MarketVolatility.values[index % 4],
+            growth: index.isEven,
+          ),
+      ];
+
+      for (final regime in [MacroRegime.recession, MacroRegime.expansion]) {
+        final prices = [
+          for (var index = 0; index < stocks.length; index++)
+            pipeline.nextPrice(
+              stock: stocks[index],
+              currentPriceMinor: 100000,
+              tick: index + 10,
+              seed: 42,
+              regime: regime,
+            ),
+        ];
+        expect(prices.any((price) => price > 100000), isTrue);
+        expect(prices.any((price) => price < 100000), isTrue);
+        expect(prices.toSet(), hasLength(greaterThan(1)));
+      }
+    },
+  );
 }

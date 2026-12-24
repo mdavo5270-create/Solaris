@@ -86,20 +86,18 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                   providers: widget.providers,
                   ticker: stock.ticker,
                   period: _period,
-                  marketPriceMinor: quote.priceMinor,
                   height: 204,
                 ),
                 Positioned.fill(
                   child: _DailyRangeLabels(
                     providers: widget.providers,
                     ticker: stock.ticker,
-                    currentPriceMinor: quote.priceMinor,
                   ),
                 ),
               ],
             ),
             ColoredBox(
-              color: const Color(0xFFFF980F),
+              color: const Color(0xFF14171F),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                 child: Row(
@@ -109,13 +107,18 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                         child: TextButton(
                           onPressed: () => setState(() => _period = period),
                           style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFF17191D),
+                            foregroundColor: _period == period
+                                ? Colors.black
+                                : AppColors.muted,
                             backgroundColor: _period == period
-                                ? Colors.white
+                                ? AppColors.gold
                                 : Colors.transparent,
                             padding: const EdgeInsets.symmetric(vertical: 7),
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
                           child: Text(
                             period,
@@ -127,7 +130,7 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                       tooltip: 'Réglages du graphique',
                       onPressed: () => _showChartSettings(context),
                       icon: const Icon(Icons.tune_rounded),
-                      color: const Color(0xFF17191D),
+                      color: AppColors.gold,
                     ),
                   ],
                 ),
@@ -394,20 +397,18 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                   providers: widget.providers,
                   ticker: stock.ticker,
                   period: _period,
-                  marketPriceMinor: quote.priceMinor,
                   height: 204,
                 ),
                 Positioned.fill(
                   child: _DailyRangeLabels(
                     providers: widget.providers,
                     ticker: stock.ticker,
-                    currentPriceMinor: quote.priceMinor,
                   ),
                 ),
               ],
             ),
             ColoredBox(
-              color: const Color(0xFFFF980F),
+              color: AppColors.surface,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                 child: Row(
@@ -417,13 +418,18 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                         child: TextButton(
                           onPressed: () => setState(() => _period = period),
                           style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFF17191D),
+                            foregroundColor: _period == period
+                                ? Colors.black
+                                : AppColors.muted,
                             backgroundColor: _period == period
-                                ? Colors.white
+                                ? AppColors.gold
                                 : Colors.transparent,
                             padding: const EdgeInsets.symmetric(vertical: 7),
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
                           child: Text(
                             period,
@@ -435,7 +441,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                       tooltip: 'Réglages',
                       onPressed: () => _showChartSettings(context),
                       icon: const Icon(Icons.tune_rounded),
-                      color: const Color(0xFF17191D),
+                      color: AppColors.gold,
                     ),
                   ],
                 ),
@@ -719,15 +725,10 @@ class _PersistentFavoriteButtonState extends State<_PersistentFavoriteButton> {
 }
 
 class _DailyRangeLabels extends StatefulWidget {
-  const _DailyRangeLabels({
-    required this.providers,
-    required this.ticker,
-    required this.currentPriceMinor,
-  });
+  const _DailyRangeLabels({required this.providers, required this.ticker});
 
   final StocksProviders providers;
   final String ticker;
-  final int currentPriceMinor;
 
   @override
   State<_DailyRangeLabels> createState() => _DailyRangeLabelsState();
@@ -746,8 +747,7 @@ class _DailyRangeLabelsState extends State<_DailyRangeLabels> {
   void didUpdateWidget(covariant _DailyRangeLabels oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.ticker != widget.ticker ||
-        oldWidget.providers != widget.providers ||
-        oldWidget.currentPriceMinor != widget.currentPriceMinor) {
+        oldWidget.providers != widget.providers) {
       _loadCandles();
     }
   }
@@ -812,14 +812,12 @@ class _HistoricalChart extends StatefulWidget {
     required this.providers,
     required this.ticker,
     required this.period,
-    required this.marketPriceMinor,
     required this.height,
   });
 
   final StocksProviders providers;
   final String ticker;
   final String period;
-  final int marketPriceMinor;
   final double height;
 
   @override
@@ -840,8 +838,7 @@ class _HistoricalChartState extends State<_HistoricalChart> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.ticker != widget.ticker ||
         oldWidget.period != widget.period ||
-        oldWidget.providers != widget.providers ||
-        oldWidget.marketPriceMinor != widget.marketPriceMinor) {
+        oldWidget.providers != widget.providers) {
       _loadCandles();
     }
   }
@@ -878,9 +875,6 @@ class _HistoricalChartState extends State<_HistoricalChart> {
         );
       }
       final candles = snapshot.data!;
-      if (candles.isEmpty) {
-        return SizedBox(height: widget.height);
-      }
       final visibleCandles = candles.length > 130
           ? candles.sublist(candles.length - 130)
           : candles;
@@ -974,7 +968,7 @@ class _RangeLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: const Color(0xFFFF980F).withValues(alpha: 0.85),
+      color: const Color(0xFF14171F),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Padding(
@@ -982,7 +976,7 @@ class _RangeLabel extends StatelessWidget {
       child: Text(
         '$label  $value',
         style: const TextStyle(
-          color: Color(0xFF17191D),
+          color: Colors.white,
           fontSize: 11,
           fontWeight: FontWeight.w800,
         ),

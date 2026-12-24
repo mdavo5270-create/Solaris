@@ -83,8 +83,7 @@ class CryptoPriceEngine {
   List<int> hourPath(CryptoAsset asset, int hour, int open) {
     if (asset.stable) return List<int>.filled(stepsPerHour, asset.priceMinor);
 
-    final changeBps = hourlyReturnBps(asset, hour);
-    final target = _bounded(asset.priceMinor, open + open * changeBps ~/ _bps);
+    final target = hourlyCloseMinor(asset, hour, open);
     return List.generate(stepsPerHour, (index) {
       if (index == stepsPerHour - 1) return target;
       final progress = (index + 1) * 10000 ~/ stepsPerHour;
@@ -100,6 +99,15 @@ class CryptoPriceEngine {
     });
   }
 
+  int hourlyCloseMinor(CryptoAsset asset, int hour, int openMinor) {
+    if (asset.stable) return asset.priceMinor;
+    final changeBps = hourlyReturnBps(asset, hour);
+    return _bounded(
+      asset.priceMinor,
+      openMinor + openMinor * changeBps ~/ _bps,
+    );
+  }
+
   int _bounded(int base, int price) {
     final minimum = base ~/ 8 > 0 ? base ~/ 8 : 1;
     return price.clamp(minimum, base * 8);
@@ -111,7 +119,31 @@ class CryptoPriceEngine {
     int hour,
     int open, {
     int steps = stepsPerHour,
+    bool includeIntrahourDetails = true,
   }) {
+    if (!includeIntrahourDetails) {
+      final close = hourlyCloseMinor(asset, hour, open);
+      final high = open > close ? open : close;
+      final low = open < close ? open : close;
+      final amplitude = high - low;
+      final averagePrice = (open + close) ~/ 2;
+      final volume = amplitude == 0 || averagePrice <= 0
+          ? 0
+          : (BigInt.from(asset.availableUnits) *
+                    BigInt.from(amplitude) ~/
+                    BigInt.from(averagePrice) ~/
+                    BigInt.from(200))
+                .toInt();
+      return Candle(
+        bucket: hour,
+        openMinor: open,
+        highMinor: high,
+        lowMinor: low,
+        closeMinor: close,
+        volume: volume,
+      );
+    }
+
     final count = steps.clamp(1, stepsPerHour);
     final path = hourPath(asset, hour, open).sublist(0, count);
     var high = open;

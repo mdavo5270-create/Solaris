@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/decimal_input_formatters.dart';
 import '../theme/crypto_theme.dart';
 
 class CryptoRoundButton extends StatelessWidget {
@@ -215,12 +216,14 @@ class CryptoAmountField extends StatelessWidget {
     required this.suffix,
     required this.controller,
     required this.onChanged,
+    this.decimals = 2,
   });
 
   final String label;
   final String suffix;
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final int decimals;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -245,6 +248,7 @@ class CryptoAmountField extends StatelessWidget {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                inputFormatters: decimalInputFormatters(decimals),
                 style: cryptoText(26, weight: FontWeight.w600),
                 decoration: InputDecoration.collapsed(
                   hintText: '0',

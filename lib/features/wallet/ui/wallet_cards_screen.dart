@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/format/money_format.dart';
 import '../../../core/widgets/mobile_page_frame.dart';
 import '../models/prestige_card.dart';
 import '../state/wallet_controller.dart';
@@ -77,15 +78,14 @@ class WalletCardsScreen extends StatelessWidget {
                         builder: (context, _) => Column(
                           children: [
                             for (final card in PrestigeCard.cards)
-                              if (controller.unlockedCardIds.contains(card.id))
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: _PrestigeCardRow(
-                                    card: card,
-                                    controller: controller,
-                                    balanceMinor: balanceMinor,
-                                  ),
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: _PrestigeCardRow(
+                                  card: card,
+                                  controller: controller,
+                                  balanceMinor: balanceMinor,
                                 ),
+                              ),
                           ],
                         ),
                       ),
@@ -118,6 +118,7 @@ class _PrestigeCardRow extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final active = controller.activeCard.id == card.id;
+        final unlocked = controller.unlockedCardIds.contains(card.id);
         return Material(
           color: walletSurface,
           borderRadius: BorderRadius.circular(18),
@@ -157,7 +158,11 @@ class _PrestigeCardRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          active ? '✓ Sélectionnée' : 'Voir la carte',
+                          active
+                              ? 'Sélectionnée'
+                              : unlocked
+                              ? 'Débloquée'
+                              : 'Verrouillée · fortune requise',
                           style: const TextStyle(
                             color: walletMuted,
                             fontSize: 12,
@@ -166,7 +171,9 @@ class _PrestigeCardRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (active)
+                  if (!unlocked)
+                    const Icon(Icons.lock_outline_rounded, color: walletMuted)
+                  else if (active)
                     Icon(
                       Icons.check_circle_rounded,
                       color: card.accentColor,
@@ -198,6 +205,7 @@ class WalletCardDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final unlocked = controller.unlockedCardIds.contains(card.id);
     return MobilePageFrame(
       child: Scaffold(
         backgroundColor: walletBackground,
@@ -231,25 +239,60 @@ class WalletCardDetailScreen extends StatelessWidget {
                 fontSize: 14,
               ),
             ),
-            const SizedBox(height: 28),
-            SizedBox(
-              height: 52,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: walletGold,
-                  foregroundColor: Colors.black,
-                ),
-                onPressed: () async {
-                  await controller.activateCard(card);
-                  if (!context.mounted) return;
-                  Navigator.of(context).pop();
-                },
-                child: const Text(
-                  'Utiliser cette carte',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
+            const SizedBox(height: 20),
+            Text(
+              'Condition de déblocage',
+              style: TextStyle(
+                color: card.accentColor,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
               ),
             ),
+            const SizedBox(height: 6),
+            Text(
+              card.unlockThresholdMinor == 0
+                  ? 'Carte de départ.'
+                  : 'Fortune totale requise : '
+                        '${formatLira(card.unlockThresholdMinor)}.',
+              style: const TextStyle(color: walletMuted, height: 1.4),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Plafond des gains',
+              style: TextStyle(
+                color: card.accentColor,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              card.earningsCapMinor == null
+                  ? 'Illimité.'
+                  : 'Les gains et dividendes crédités sont plafonnés à '
+                        '${formatLira(card.earningsCapMinor!)} de solde.',
+              style: const TextStyle(color: walletMuted, height: 1.4),
+            ),
+            const SizedBox(height: 28),
+            if (unlocked)
+              SizedBox(
+                height: 52,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: walletGold,
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: () async {
+                    await controller.activateCard(card);
+                    if (!context.mounted) return;
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text(
+                    'Utiliser la carte',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

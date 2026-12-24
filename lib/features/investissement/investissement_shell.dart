@@ -44,7 +44,7 @@ class _InvestissementShellState extends State<InvestissementShell> {
                 ImmobilierModule(active: _selectedIndex == 1)
           : const SizedBox.shrink(),
       _visited.contains(2)
-          ? widget.cryptoModule ?? const CryptoModule()
+          ? widget.cryptoModule ?? CryptoModule(active: _selectedIndex == 2)
           : const SizedBox.shrink(),
     ];
 

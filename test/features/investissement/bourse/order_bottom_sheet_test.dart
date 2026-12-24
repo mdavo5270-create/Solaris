@@ -86,13 +86,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.lastBuyAmountMinor, 100000);
   });
+
+  testWidgets('sell Max is inside the field and updates the total live', (
+    tester,
+  ) async {
+    final api = _FakeStocksApi(quote: quote);
+    final providers = StocksProviders(api)
+      ..quotes = [quote]
+      ..positions = [
+        StockPosition(stock: stock, quantity: 5, averageCostMinor: 10000),
+      ];
+    addTearDown(providers.dispose);
+    await _openSheet(tester, providers, stock, side: OrderSide.sell);
+
+    expect(find.text('Tout vendre'), findsNothing);
+    final field = find.byKey(const ValueKey('order-quantity-field'));
+    final max = find.byKey(const ValueKey('sell-max-button'));
+    expect(tester.getRect(field).contains(tester.getRect(max).center), isTrue);
+
+    await tester.enterText(field, '1');
+    await tester.pump();
+    final calculator = FillCalculator();
+    final oneShare = calculator.sell(
+      stock: stock,
+      midMinor: quote.priceMinor,
+      quantity: 1,
+    );
+    expect(
+      find.text(formatLira(oneShare.grossMinor - oneShare.feesMinor)),
+      findsOneWidget,
+    );
+
+    await tester.tap(max);
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller?.text, '5');
+    final fiveShares = calculator.sell(
+      stock: stock,
+      midMinor: quote.priceMinor,
+      quantity: 5,
+    );
+    expect(
+      find.text(formatLira(fiveShares.grossMinor - fiveShares.feesMinor)),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Confirmer la vente'));
+    await tester.pumpAndSettle();
+    expect(api.lastSellQuantity, 5);
+  });
 }
 
 Future<void> _openSheet(
   WidgetTester tester,
   StocksProviders providers,
-  StockDefinition stock,
-) async {
+  StockDefinition stock, {
+  OrderSide side = OrderSide.buy,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -105,7 +153,7 @@ Future<void> _openSheet(
                 builder: (_) => OrderBottomSheet(
                   providers: providers,
                   stock: stock,
-                  side: OrderSide.buy,
+                  side: side,
                 ),
               ),
               child: const Text('Ouvrir ordre'),
@@ -125,6 +173,7 @@ class _FakeStocksApi implements StocksApi {
   final StockQuote quote;
   int? lastBuyQuantity;
   int? lastBuyAmountMinor;
+  int? lastSellQuantity;
 
   @override
   Future<int> getStocksCashMinor() async => 100000;
@@ -175,8 +224,10 @@ class _FakeStocksApi implements StocksApi {
   }
 
   @override
-  Future<OrderResult> sell(StockDefinition stock, int quantity) async =>
-      OrderResult.filled;
+  Future<OrderResult> sell(StockDefinition stock, int quantity) async {
+    lastSellQuantity = quantity;
+    return OrderResult.filled;
+  }
 
   @override
   Future<OrderResult> sellAll(StockDefinition stock) async =>

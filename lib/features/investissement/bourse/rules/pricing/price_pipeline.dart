@@ -36,10 +36,10 @@ class PricePipeline implements PriceStepper {
         volatilityClassBps;
     final randomMoveBps = noiseBps * volatilityBps ~/ 10000;
     final macroBps = switch (regime) {
-      MacroRegime.recession => -12,
+      MacroRegime.recession => -2,
       MacroRegime.stable => 0,
-      MacroRegime.expansion => 12,
-      MacroRegime.inflation => -6,
+      MacroRegime.expansion => 2,
+      MacroRegime.inflation => -1,
     };
     final betaAdjustedMacroBps = macroBps * stock.betaBps ~/ 100;
     var proposed =

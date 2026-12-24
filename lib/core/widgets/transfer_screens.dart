@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../format/decimal_input_formatters.dart';
 import '../format/money_format.dart';
 
 enum TransferDirection { deposit, withdraw }
@@ -209,6 +210,7 @@ class _TransferFormScreenState extends State<TransferFormScreen> {
                           decimal: true,
                           signed: false,
                         ),
+                        inputFormatters: decimalInputFormatters(2),
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           labelText: _isDeposit

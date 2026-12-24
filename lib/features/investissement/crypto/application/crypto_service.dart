@@ -52,6 +52,20 @@ class CryptoService implements CryptoApi {
     final hour = _ms ~/ _hourMs;
     final step = (_ms % _hourMs) ~/ _minuteMs + 1;
     final market = await dao.market();
+    if (await dao.catalogVersion() < 2) {
+      final positions = await dao.positions();
+      for (final asset in catalog.assets) {
+        final row = market[asset.symbol];
+        if (row == null) continue;
+        final heldUnits = positions[asset.symbol]?.units ?? 0;
+        final availableUnits = (asset.availableUnits - heldUnits)
+            .clamp(0, asset.availableUnits)
+            .toInt();
+        await dao.setAvailable(asset.symbol, availableUnits);
+        market[asset.symbol] = row.withAvailableUnits(availableUnits);
+      }
+      await dao.saveCatalogVersion(2);
+    }
     final clockRollback = catalog.assets.any((asset) {
       final row = market[asset.symbol];
       return row != null &&
@@ -72,7 +86,14 @@ class CryptoService implements CryptoApi {
       var open = row?.hourOpenMinor ?? asset.priceMinor;
       final daily = <int, Candle>{};
       for (; cursor < hour; cursor++) {
-        final candle = engine.candle(asset, cursor, open);
+        // Old daily history only needs hourly closes; keep full intrahour
+        // candles for the retained hourly window.
+        final candle = engine.candle(
+          asset,
+          cursor,
+          open,
+          includeIntrahourDetails: cursor >= hour - _hourlyKept,
+        );
         if (cursor >= hour - _hourlyKept) {
           batchRows.add(CryptoDao.candleMap(asset.symbol, 'h', candle));
         }
@@ -271,6 +292,28 @@ class CryptoService implements CryptoApi {
   }
 
   @override
+  CryptoOrder previewBuyUnits(QuoteLock lock, int units) {
+    final asset = catalog.asset(lock.symbol);
+    final safeUnits = units > 0 ? units : 0;
+    final impactBps = _impactBps(safeUnits, lock.availableUnits);
+    final executionPriceMinor = _impactPrice(
+      lock.priceMinor,
+      impactBps,
+      buy: true,
+    );
+    final subtotal = _calc.cost(asset, safeUnits, executionPriceMinor);
+    final fees = _fees.fee(subtotal, lock.feeBps);
+    return CryptoOrder(
+      units: safeUnits,
+      subtotalMinor: subtotal,
+      feesMinor: fees,
+      totalMinor: subtotal + fees,
+      executionPriceMinor: executionPriceMinor,
+      impactBps: impactBps,
+    );
+  }
+
+  @override
   CryptoOrder previewSell(QuoteLock lock, int units) {
     final asset = catalog.asset(lock.symbol);
     final impactBps = _impactBps(units, lock.availableUnits);
@@ -310,10 +353,16 @@ class CryptoService implements CryptoApi {
 
   @override
   Future<CryptoResult> buy(QuoteLock lock, int amountMinor) =>
+      _buyWithOrder(lock, previewBuy(lock, amountMinor));
+
+  @override
+  Future<CryptoResult> buyUnits(QuoteLock lock, int units) =>
+      _buyWithOrder(lock, previewBuyUnits(lock, units));
+
+  Future<CryptoResult> _buyWithOrder(QuoteLock lock, CryptoOrder order) =>
       _clockRollback || now().isBefore(lock.createdAt)
       ? Future.value(const CryptoResult.failed(CryptoFailure.clockRollback))
       : _repository.transaction((dao) async {
-          final order = previewBuy(lock, amountMinor);
           final row = await dao.marketRow(lock.symbol);
           final check = _validator.buy(
             expired: _usedLocks[lock] == true || lock.isExpired(now()),
@@ -399,19 +448,36 @@ class CryptoService implements CryptoApi {
       if ((await dao.ownedCollectibles()).contains(id)) {
         return const CryptoResult.failed(CryptoFailure.alreadyOwned);
       }
-      final check = _validator.funds(
-        item.priceMinor,
-        await dao.balance(DatabaseConstants.accountCrypto),
+      final symbol = item.priceCurrency!;
+      final units = item.priceUnits!;
+      final position = (await dao.positions())[symbol];
+      final heldUnits = position?.units ?? 0;
+      if (heldUnits < units) {
+        return const CryptoResult.failed(CryptoFailure.insufficientHoldings);
+      }
+      final market = await dao.marketRow(symbol);
+      final asset = catalog.asset(symbol);
+      final equivalentMinor = _calc.cost(asset, units, market.priceMinor);
+      final check = _validator.sell(
+        expired: false,
+        units: units,
+        heldUnits: heldUnits,
+        netMinor: equivalentMinor,
       );
       if (!check.isSuccess) return check;
-      await dao.addToBalance(DatabaseConstants.accountCrypto, -item.priceMinor);
-      await dao.addCollectible(id, item.kind.name, item.priceMinor, _ms);
+      await dao.savePosition(
+        symbol,
+        heldUnits - units,
+        _calc.remainingCost(position!.costMinor, heldUnits, units),
+      );
+      await dao.setAvailable(symbol, market.availableUnits + units);
+      await dao.addCollectible(id, item.kind.name, equivalentMinor, _ms);
       await dao.record(
         kind: item.kind.name,
         ref: id,
-        units: 1,
-        priceMinor: item.priceMinor,
-        totalMinor: item.priceMinor,
+        units: units,
+        priceMinor: market.priceMinor,
+        totalMinor: equivalentMinor,
         at: _ms,
       );
       return check;

@@ -57,6 +57,8 @@ class ImmoSnapshot {
     required this.cardNumbers,
     this.totalUpgradeCount = 0,
     this.equippedBadgesByCard = const {},
+    this.equippedBadgeSlotsByCard = const {},
+    this.retainedUpgrades = const {},
   });
 
   final int balanceMinor;
@@ -72,11 +74,20 @@ class ImmoSnapshot {
   final Map<String, String> cardNumbers;
   final int totalUpgradeCount;
   final Map<String, Set<String>> equippedBadgesByCard;
+  final Map<String, Map<String, int>> equippedBadgeSlotsByCard;
+  final Map<String, Set<UpgradeType>> retainedUpgrades;
 
   ImmoCard get selectedCard => ImmoCard.byId(selectedCardId);
   int get level => immoLevel(badges);
   Set<String> equippedBadgesFor(String cardId) =>
       equippedBadgesByCard[cardId] ?? const {};
+  Map<String, int> equippedBadgeSlotsFor(String cardId) =>
+      equippedBadgeSlotsByCard[cardId] ?? const {};
+  int? get earningsCapMinor => selectedCard.earningsCapMinor;
+  int marketPriceMinor(PropertyDefinition property) => propertyValueMinor(
+    property.priceMinor,
+    retainedUpgrades[property.id] ?? const {},
+  );
   int get rentBonusBps =>
       selectedCard.rentBonusBps +
       badgeRentBonusBps(equippedBadgesFor(selectedCardId));

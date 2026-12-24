@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/format/money_format.dart';
 import '../../../../../core/theme/app_theme.dart';
-import '../../../../../core/widgets/smooth_sparkline.dart';
 import '../../application/stocks_providers.dart';
 import '../../contracts/stocks_api.dart';
+import 'stock_candle_sparkline.dart';
 
 class StockCardItem extends StatelessWidget {
   const StockCardItem({
@@ -105,7 +105,7 @@ class StockCardItem extends StatelessWidget {
                   child: _CandleSparkline(
                     providers: providers,
                     ticker: stock.ticker,
-                    color: changeColor,
+                    quote: quote,
                   ),
                 ),
               ),
@@ -116,14 +116,17 @@ class StockCardItem extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      formatLira(quote.priceMinor),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        formatLira(quote.priceMinor),
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -150,12 +153,12 @@ class _CandleSparkline extends StatefulWidget {
   const _CandleSparkline({
     required this.providers,
     required this.ticker,
-    required this.color,
+    required this.quote,
   });
 
   final StocksProviders providers;
   final String ticker;
-  final Color color;
+  final StockQuote quote;
 
   @override
   State<_CandleSparkline> createState() => _CandleSparklineState();
@@ -196,13 +199,10 @@ class _CandleSparklineState extends State<_CandleSparkline> {
           child: Icon(Icons.error_outline, color: AppColors.muted, size: 15),
         );
       }
-      final values = snapshot.data
-          ?.map((candle) => candle.closeMinor)
-          .toList(growable: false);
-      if (values == null || values.length < 2) {
-        return const SizedBox.shrink();
-      }
-      return SmoothSparkline(values: values, color: widget.color);
+      return StockCandleSparkline(
+        candles: snapshot.data ?? const [],
+        fallbackQuote: widget.quote,
+      );
     },
   );
 }

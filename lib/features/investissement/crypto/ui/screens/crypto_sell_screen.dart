@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/format/money_format.dart';
 import '../../application/crypto_controller.dart';
+import '../../catalog/crypto_definition.dart';
 import '../../rules/execution/quote_lock.dart';
 import '../theme/crypto_theme.dart';
 import '../widgets/crypto_back_header.dart';
@@ -110,6 +111,20 @@ class _CryptoSellScreenState extends State<CryptoSellScreen> {
           suffix: q.asset.symbol,
           controller: _input,
           onChanged: (_) => setState(() {}),
+          decimals: q.asset.decimals,
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            key: const ValueKey('crypto-sell-max-button'),
+            onPressed: q.heldUnits > 0
+                ? () {
+                    _input.text = _quantityInput(q.asset, q.heldUnits);
+                    setState(() {});
+                  }
+                : null,
+            child: const Text('Max'),
+          ),
         ),
         CryptoInfoPanel({
           'Crypto': q.asset.name,
@@ -128,6 +143,17 @@ class _CryptoSellScreenState extends State<CryptoSellScreen> {
         QuoteCountdown(key: ValueKey(lock.createdAt), lock: lock, api: api),
       ],
     );
+  }
+
+  String _quantityInput(CryptoAsset asset, int units) {
+    final scale = BigInt.from(10).pow(asset.decimals).toInt();
+    if (asset.decimals == 0) return '$units';
+    final whole = units ~/ scale;
+    final fraction = (units % scale)
+        .toString()
+        .padLeft(asset.decimals, '0')
+        .replaceFirst(RegExp(r'0+$'), '');
+    return fraction.isEmpty ? '$whole' : '$whole.$fraction';
   }
 }
 

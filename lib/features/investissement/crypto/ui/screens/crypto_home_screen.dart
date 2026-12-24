@@ -127,17 +127,9 @@ class CryptoHomeScreen extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 18),
-            child: Text.rich(
-              TextSpan(
-                text: 'Top 3 des meilleures cryptos ',
-                style: cryptoText(16, weight: FontWeight.w600),
-                children: [
-                  TextSpan(
-                    text: '· capitalisation',
-                    style: cryptoText(11, color: CryptoColors.muted),
-                  ),
-                ],
-              ),
+            child: Text(
+              'Top 3 des meilleures cryptos',
+              style: cryptoText(16, weight: FontWeight.w600),
             ),
           ),
           CryptoTop3Cards(

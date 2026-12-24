@@ -125,7 +125,7 @@ class _WalletModuleState extends State<WalletModule> {
           },
           secondaryActionLabel: 'Voir mes actions',
           secondaryScreenBuilder: (_) =>
-              MyPortfolioScreen(providers: widget.providers),
+              MyPortfolioScreen(providers: widget.providers, showAppBar: true),
         ),
       );
 
@@ -139,8 +139,6 @@ class _WalletModuleState extends State<WalletModule> {
         onOpenServices: () => _selectDestination(_WalletDestination.services),
         onOpenMarket: widget.onOpenMarket,
         onOpenPortfolio: widget.onOpenPortfolio,
-        onDeposit: () => _openStocksTransfer(TransferDirection.deposit),
-        onWithdraw: () => _openStocksTransfer(TransferDirection.withdraw),
       ),
       _WalletDestination.services => WalletServicesScreen(
         onBack: () => _selectDestination(_WalletDestination.wallet),

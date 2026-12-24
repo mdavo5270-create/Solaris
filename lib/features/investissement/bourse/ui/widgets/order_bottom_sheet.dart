@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../../core/format/money_format.dart';
+import '../../../../../core/format/decimal_input_formatters.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../application/stocks_providers.dart';
 import '../../catalog/stock_definition.dart';
@@ -60,16 +61,6 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
       if (quantity == null) return;
       result = await widget.providers.api.sell(widget.stock, quantity);
     }
-    await widget.providers.refresh();
-    if (!mounted) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(_resultMessage(result))));
-  }
-
-  Future<void> _sellAll() async {
-    final result = await widget.providers.api.sellAll(widget.stock);
     await widget.providers.refresh();
     if (!mounted) return;
     Navigator.pop(context);
@@ -158,6 +149,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
+                  inputFormatters: decimalInputFormatters(2),
                   decoration: const InputDecoration(
                     labelText: 'Montant total',
                     suffixText: 'Lira',
@@ -174,30 +166,44 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                     labelText: isBuy
                         ? 'Nombre total de parts'
                         : 'Nombre total de parts à vendre',
+                    suffixIcon: !isBuy
+                        ? TextButton(
+                            key: const ValueKey('sell-max-button'),
+                            onPressed: _ownedQuantity > 0
+                                ? () {
+                                    _quantityController.text =
+                                        '$_ownedQuantity';
+                                    setState(() {});
+                                  }
+                                : null,
+                            child: const Text('Max'),
+                          )
+                        : null,
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: maximumQuantity > 0
-                      ? () {
-                          if (_byAmount && isBuy) {
-                            _amountController.text = _formatInputMinor(
-                              cashMinor,
-                            );
-                          } else {
-                            _quantityController.text = '$maximumQuantity';
+              if (isBuy)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: maximumQuantity > 0
+                        ? () {
+                            if (_byAmount) {
+                              _amountController.text = _formatInputMinor(
+                                cashMinor,
+                              );
+                            } else {
+                              _quantityController.text = '$maximumQuantity';
+                            }
+                            setState(() {});
                           }
-                          setState(() {});
-                        }
-                      : null,
-                  child: Text(
-                    _byAmount && isBuy
-                        ? 'MAX · ${formatLira(cashMinor)}'
-                        : 'MAX · $maximumQuantity parts',
+                        : null,
+                    child: Text(
+                      _byAmount
+                          ? 'MAX · ${formatLira(cashMinor)}'
+                          : 'MAX · $maximumQuantity parts',
+                    ),
                   ),
                 ),
-              ),
               if (_byAmount && isBuy)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -252,14 +258,6 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                   ),
                 ),
               ),
-              if (!isBuy)
-                Align(
-                  alignment: Alignment.center,
-                  child: TextButton(
-                    onPressed: _ownedQuantity > 0 ? _sellAll : null,
-                    child: const Text('Tout vendre'),
-                  ),
-                ),
             ],
           ),
         ),

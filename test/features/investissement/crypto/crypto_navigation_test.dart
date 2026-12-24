@@ -52,7 +52,6 @@ void main() {
     await settle();
     await tester.tap(find.text('Crypto'));
     await tester.pump();
-    expect(find.text('Initialisation du marché Crypto…'), findsOneWidget);
     await settle();
     expect(find.text('Compte Crypto'), findsOneWidget);
     expect(find.text('0,00 Lira'), findsOneWidget);
@@ -76,15 +75,12 @@ void main() {
     await tap(find.text('Marché des\ncrypto-monnaies'));
     await tap(find.text('Packs BERM'));
     await tap(find.text('Skin BERM 1'));
-    expect(find.text('Bientôt disponible (argent réel)'), findsOneWidget);
+    expect(find.text('Achat hors-jeu indisponible'), findsOneWidget);
     expect(find.textContaining('Lira'), findsNothing);
     expect(
       tester
           .widget<FilledButton>(
-            find.widgetWithText(
-              FilledButton,
-              'Bientôt disponible (argent réel)',
-            ),
+            find.widgetWithText(FilledButton, 'Achat hors-jeu indisponible'),
           )
           .onPressed,
       isNull,

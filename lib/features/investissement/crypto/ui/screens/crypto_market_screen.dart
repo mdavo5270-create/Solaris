@@ -110,7 +110,10 @@ class _CryptoMarketScreenState extends State<CryptoMarketScreen> {
               badge: '?',
               name: item.name,
               subtitle: nft ? item.collection : 'Skin BERM',
-              value: nft ? lira(item.priceMinor) : 'Bientôt',
+              value: nft
+                  ? '${quantity(controller.api.catalog.asset(item.priceCurrency!), item.priceUnits!)} '
+                        '${item.priceCurrency}'
+                  : 'Non disponible',
               detail: data.owned.contains(item.id) ? 'Possédé' : '',
               onTap: () => open(
                 nft

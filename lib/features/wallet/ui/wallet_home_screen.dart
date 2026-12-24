@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../../core/format/money_format.dart';
 import '../../investissement/bourse/application/stocks_providers.dart';
 import '../../investissement/bourse/contracts/stocks_api.dart';
+import '../../investissement/bourse/ui/widgets/stock_candle_sparkline.dart';
 import '../state/wallet_controller.dart';
 import 'wallet_widgets.dart';
 
@@ -15,8 +15,6 @@ class WalletHomeScreen extends StatelessWidget {
     required this.onOpenServices,
     required this.onOpenMarket,
     required this.onOpenPortfolio,
-    required this.onDeposit,
-    required this.onWithdraw,
   });
 
   final WalletController controller;
@@ -24,8 +22,6 @@ class WalletHomeScreen extends StatelessWidget {
   final VoidCallback onOpenServices;
   final VoidCallback onOpenMarket;
   final VoidCallback onOpenPortfolio;
-  final VoidCallback onDeposit;
-  final VoidCallback onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -77,34 +73,7 @@ class WalletHomeScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: onDeposit,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: walletGold,
-                                foregroundColor: Colors.black,
-                                minimumSize: const Size.fromHeight(48),
-                              ),
-                              child: const Text('Dépôt'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: onWithdraw,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(48),
-                                side: const BorderSide(color: walletLine),
-                              ),
-                              child: const Text('Retrait'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 8),
                       WalletSectionTitle(
                         title: 'Marché des bourses',
                         actionLabel: 'Voir les actions',
@@ -114,9 +83,7 @@ class WalletHomeScreen extends StatelessWidget {
                       if (providers == null)
                         _LoadingStrip()
                       else if (topGainer == null || topLoser == null)
-                        _EmptyStrip(
-                          message: 'Les cours du marché arrivent bientôt.',
-                        )
+                        _EmptyStrip(message: 'Aucun cours disponible.')
                       else
                         Row(
                           children: [
@@ -251,7 +218,6 @@ class _MarketHighlight extends StatelessWidget {
                 child: _WalletCandleSparkline(
                   providers: providers,
                   ticker: quote.stock.ticker,
-                  color: color,
                 ),
               ),
             ],
@@ -305,11 +271,7 @@ class _HoldingTile extends StatelessWidget {
           SizedBox(
             width: 55,
             height: 24,
-            child: _WalletCandleSparkline(
-              providers: providers,
-              ticker: ticker,
-              color: color,
-            ),
+            child: _WalletCandleSparkline(providers: providers, ticker: ticker),
           ),
           Text(
             '${positive ? '↑' : '↓'} ${formatPercent(changeBps.abs())}',
@@ -326,15 +288,10 @@ class _HoldingTile extends StatelessWidget {
 }
 
 class _WalletCandleSparkline extends StatefulWidget {
-  const _WalletCandleSparkline({
-    required this.providers,
-    required this.ticker,
-    required this.color,
-  });
+  const _WalletCandleSparkline({required this.providers, required this.ticker});
 
   final StocksProviders providers;
   final String ticker;
-  final Color color;
 
   @override
   State<_WalletCandleSparkline> createState() => _WalletCandleSparklineState();
@@ -396,61 +353,20 @@ class _WalletCandleSparklineState extends State<_WalletCandleSparkline> {
           ),
         );
       }
-      final candles = snapshot.data;
-      if (candles == null || candles.isEmpty) {
-        return Center(child: Container(height: 1, color: walletLine));
+      final quote = widget.providers.quotes
+          .where((item) => item.stock.ticker == widget.ticker)
+          .firstOrNull;
+      if (quote == null) {
+        return const Center(
+          child: Icon(Icons.show_chart_rounded, size: 15, color: walletMuted),
+        );
       }
-      return CustomPaint(
-        painter: _WalletCandlePainter(
-          closes: [for (final candle in candles) candle.closeMinor],
-          color: widget.color,
-        ),
-        child: const SizedBox.expand(),
+      return StockCandleSparkline(
+        candles: snapshot.data ?? const [],
+        fallbackQuote: quote,
       );
     },
   );
-}
-
-class _WalletCandlePainter extends CustomPainter {
-  const _WalletCandlePainter({required this.closes, required this.color});
-
-  final List<int> closes;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (closes.length < 2 || size.isEmpty) return;
-    final minimum = closes.reduce((a, b) => a < b ? a : b);
-    final maximum = closes.reduce((a, b) => a > b ? a : b);
-    final spread = maximum - minimum;
-    final points = <Offset>[];
-    for (var index = 0; index < closes.length; index++) {
-      final x = size.width * index / (closes.length - 1);
-      final y = spread == 0
-          ? size.height / 2
-          : size.height - size.height * (closes[index] - minimum) / spread;
-      points.add(Offset(x, y));
-    }
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    for (final point in points.skip(1)) {
-      path.lineTo(point.dx, point.dy);
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _WalletCandlePainter oldDelegate) =>
-      oldDelegate.color != color ||
-      oldDelegate.closes.length != closes.length ||
-      !listEquals(oldDelegate.closes, closes);
 }
 
 class _LoadingStrip extends StatelessWidget {

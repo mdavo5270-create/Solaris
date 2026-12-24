@@ -30,7 +30,9 @@ class CryptoCatalogLoader {
           kind: kind,
           name: j['name'] as String,
           collection: j['collection'] as String? ?? 'Skin du jeu',
-          priceMinor: j['priceMinor'] as int,
+          priceMinor: j['priceMinor'] as int?,
+          priceCurrency: j['priceCurrency'] as String?,
+          priceUnits: j['priceUnits'] as int?,
           image: j['image'] as String?,
         );
 

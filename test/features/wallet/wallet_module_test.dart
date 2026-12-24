@@ -4,6 +4,7 @@ import 'package:solaris/core/database/daos/account_dao.dart';
 import 'package:solaris/features/investissement/bourse/application/stocks_providers.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
+import 'package:solaris/features/investissement/bourse/ui/screens/my_portfolio_screen.dart';
 import 'package:solaris/features/wallet/ui/wallet_home_screen.dart';
 import 'package:solaris/features/wallet/ui/wallet_module.dart';
 import 'package:solaris/features/wallet/state/wallet_controller.dart';
@@ -61,6 +62,9 @@ void main() {
     await tester.pump();
     expect(find.byType(WalletHomeScreen), findsOneWidget);
 
+    expect(find.text('Dépôt'), findsNothing);
+    await tester.tap(find.byTooltip('Services'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Dépôt'));
     await tester.pumpAndSettle();
     expect(find.text('Montant à déposer'), findsOneWidget);
@@ -69,7 +73,16 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Dépôt'));
     await tester.pumpAndSettle();
     expect(find.text('Opération réussie'), findsOneWidget);
-    await tester.tap(find.text('Retour à l’accueil'));
+    expect(find.text('Voir mes actions'), findsOneWidget);
+    await tester.tap(find.text('Voir mes actions'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MyPortfolioScreen), findsOneWidget);
+    expect(find.text('Mes actions'), findsOneWidget);
+    expect(find.byTooltip('Retour'), findsOneWidget);
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Services'), findsOneWidget);
+    await tester.tap(find.byTooltip('Retour'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Services'));

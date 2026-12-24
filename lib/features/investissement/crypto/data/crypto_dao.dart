@@ -27,6 +27,16 @@ class MarketRow {
   final int priceMinor;
   final int availableUnits;
 
+  MarketRow withAvailableUnits(int units) => MarketRow(
+    symbol: symbol,
+    seed: seed,
+    hour: hour,
+    hourOpenMinor: hourOpenMinor,
+    step: step,
+    priceMinor: priceMinor,
+    availableUnits: units,
+  );
+
   Map<String, Object> toMap() => {
     'symbol': symbol,
     'seed': seed,
@@ -95,6 +105,21 @@ class CryptoDao {
     {'available_units': units},
     where: 'symbol = ?',
     whereArgs: [symbol],
+  );
+
+  Future<int> catalogVersion() async {
+    final rows = await db.query(
+      'crypto_catalog_state',
+      columns: const ['catalog_version'],
+      where: 'id = 1',
+    );
+    return rows.isEmpty ? 0 : rows.single['catalog_version']! as int;
+  }
+
+  Future<void> saveCatalogVersion(int version) => db.insert(
+    'crypto_catalog_state',
+    {'id': 1, 'catalog_version': version},
+    conflictAlgorithm: ConflictAlgorithm.replace,
   );
 
   Future<List<Candle>> candles(

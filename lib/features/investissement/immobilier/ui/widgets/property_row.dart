@@ -10,17 +10,13 @@ class PropertyRow extends StatelessWidget {
     required this.property,
     required this.priceMinor,
     required this.details,
-    required this.favorite,
     required this.onTap,
-    required this.onToggleFavorite,
   });
 
   final PropertyDefinition property;
   final int priceMinor;
   final String details;
-  final bool favorite;
   final VoidCallback onTap;
-  final VoidCallback onToggleFavorite;
 
   @override
   Widget build(BuildContext context) => ImmoTile(
@@ -51,14 +47,6 @@ class PropertyRow extends StatelessWidget {
                 style: const TextStyle(color: ImmoColors.muted, fontSize: 12),
               ),
             ],
-          ),
-        ),
-        IconButton(
-          tooltip: favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
-          onPressed: onToggleFavorite,
-          icon: Icon(
-            favorite ? Icons.favorite : Icons.favorite_border,
-            color: ImmoColors.gold,
           ),
         ),
       ],

@@ -11,6 +11,9 @@ import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
 import 'package:solaris/core/database/migrations/database_migration_v5.dart';
 import 'package:solaris/core/database/migrations/database_migration_v6.dart';
+import 'package:solaris/core/database/migrations/database_migration_v7.dart';
+import 'package:solaris/core/database/migrations/database_migration_v8.dart';
+import 'package:solaris/core/database/migrations/database_migration_v9.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/immobilier/contracts/immo_models.dart';
 import 'package:solaris/features/investissement/immobilier/data/immo_dao.dart';
@@ -29,6 +32,9 @@ void main() {
     DatabaseMigrationV4.statements,
     DatabaseMigrationV5.statements,
     DatabaseMigrationV6.statements,
+    DatabaseMigrationV7.statements,
+    DatabaseMigrationV8.statements,
+    DatabaseMigrationV9.statements,
   ];
   late Database database;
   late ImmoDao dao;
@@ -180,6 +186,37 @@ void main() {
     expect(await db.query('property_catalog'), hasLength(77));
   });
 
+  test('les migrations v6 vers v9 préservent les données persistées', () async {
+    final directory = await Directory.systemTemp.createTemp('solaris_v8');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = p.join(directory.path, 'solaris.db');
+
+    var db = await open(path, 6);
+    await InitialData.seedIfNeeded(db);
+    await daoFor(db).initialize(catalog);
+    await db.insert('immo_equipped_badges', {
+      'card_id': 'base',
+      'badge_id': 'first_roof',
+    });
+    await db.insert('immo_equipped_badges', {
+      'card_id': 'base',
+      'badge_id': 'landlord',
+    });
+    await db.close();
+
+    db = await open(path, 9);
+    addTearDown(db.close);
+    final slots = await db.query(
+      'immo_equipped_badges',
+      where: 'card_id = ?',
+      whereArgs: ['base'],
+      orderBy: 'slot_index',
+    );
+    expect(slots.map((row) => row['badge_id']), ['first_roof', 'landlord']);
+    expect(slots.map((row) => row['slot_index']), [0, 1]);
+    expect(await db.query('crypto_catalog_state'), isEmpty);
+  });
+
   test(
     'achat refusé à 0, réussi après dépôt ; retrait sans découvert',
     () async {
@@ -198,13 +235,15 @@ void main() {
   test('loyers : base, Silver puis Silver avec Bailleur', () async {
     await fund(2000000000);
     await dao.buy('p16');
+    await fund(0);
     advance(1);
-    expect(await balance(), 2000000000 - 45000000 + 225000);
+    expect(await balance(), 225000);
 
     expect(await dao.selectCard('silver'), ImmoResult.done);
     advance(1);
-    expect(await balance(), 2000000000 - 45000000 + 225000 + 231750);
+    expect(await balance(), 225000 + 231750);
 
+    await fund(2000000000);
     for (final property in catalog.take(12)) {
       expect(await dao.buy(property.id), ImmoResult.done);
     }
@@ -213,6 +252,7 @@ void main() {
       await dao.toggleEquippedBadge(cardId: 'silver', badgeId: 'landlord'),
       ImmoResult.done,
     );
+    await fund(0);
     advance(1);
     await dao.load();
     final last = (await database.query(
@@ -224,11 +264,15 @@ void main() {
     expect(last['amount_minor'], 234000);
   });
 
-  test('le #77 verse 75 000 000 Lira sans dépassement', () async {
+  test('la carte Légende verse le loyer avec son bonus sans plafond', () async {
     await fund(1500000000000);
     expect(await dao.buy('p77'), ImmoResult.done);
+    await fund(0);
+    await database.update('immo_profile', {
+      'selected_card_id': 'legend',
+    }, where: 'id = 1');
     advance(1);
-    expect(await balance(), 7500000000);
+    expect(await balance(), 9375000000);
   });
 
   test('rattrapage plafonné et recul d’horloge bloqué', () async {
@@ -275,6 +319,51 @@ void main() {
     )).single;
     expect(sale['amount_minor'], 40788000);
   });
+
+  test('les améliorations sont conservées après vente et rachat', () async {
+    await fund(45900000);
+    await dao.buy('p16');
+    await dao.upgrade('p16', 'paint');
+    expect(await dao.sell('p16'), ImmoResult.done);
+
+    final sold = await dao.load();
+    expect(sold.retainedUpgrades['p16'], {UpgradeType.paint});
+    expect(sold.marketPriceMinor(catalog[15]), 46350000);
+    expect(
+      await database.query(
+        'property_upgrades',
+        where: 'property_id = ?',
+        whereArgs: ['p16'],
+      ),
+      hasLength(1),
+    );
+
+    await fund(46350000);
+    expect(await dao.buy('p16'), ImmoResult.done);
+    final repurchased = (await dao.load()).owned['p16']!;
+    expect(repurchased.upgrades, {UpgradeType.paint});
+    expect(repurchased.valueMinor, 46350000);
+  });
+
+  test(
+    'les loyers sont plafonnés au solde autorisé par la carte active',
+    () async {
+      await fund(5000000);
+      expect(await dao.buy('p01'), ImmoResult.done);
+      await fund(9999999);
+
+      advance(1);
+      await dao.load();
+      expect(await balance(), 10000000);
+      final rent = (await database.query('rent_ledger')).single;
+      expect(rent['amount_minor'], 1);
+
+      advance(1);
+      await dao.load();
+      expect(await balance(), 10000000);
+      expect(await database.query('rent_ledger'), hasLength(1));
+    },
+  );
 
   test('badges débloqués, carte et favoris persistés', () async {
     expect(await dao.selectCard('base'), ImmoResult.done);

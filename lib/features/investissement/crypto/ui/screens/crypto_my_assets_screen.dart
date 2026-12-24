@@ -73,7 +73,8 @@ class CryptoMyAssetsScreen extends StatelessWidget {
                     name: item.name,
                     subtitle: item.collection,
                     value: item.kind == CollectibleKind.nft
-                        ? lira(item.priceMinor)
+                        ? '${quantity(controller.api.catalog.asset(item.priceCurrency!), item.priceUnits!)} '
+                              '${item.priceCurrency}'
                         : 'Non disponible',
                     detail: 'Possédé',
                     onTap: () => open(

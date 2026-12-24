@@ -116,7 +116,18 @@ class ImmoDao implements ImmoRepository {
     final property = _find(propertyId);
     if (property == null) return ImmoResult.unknownProperty;
     if (await _isOwned(txn, propertyId)) return ImmoResult.alreadyOwned;
-    if (!await _debit(txn, property.priceMinor)) {
+    final upgrades = await txn.query(
+      'property_upgrades',
+      where: 'property_id = ?',
+      whereArgs: [propertyId],
+    );
+    final retained = <UpgradeType>{};
+    for (final row in upgrades) {
+      final type = UpgradeType.byId(row['upgrade_id']! as String);
+      if (type != null) retained.add(type);
+    }
+    final marketPrice = propertyValueMinor(property.priceMinor, retained);
+    if (!await _debit(txn, marketPrice)) {
       return ImmoResult.insufficientFunds;
     }
     await txn.insert('owned_properties', {
@@ -125,7 +136,7 @@ class ImmoDao implements ImmoRepository {
       'purchased_at': now,
       'rent_anchor_at': now,
     });
-    await _journal(txn, propertyId, 'buy', property.priceMinor, now);
+    await _journal(txn, propertyId, 'buy', marketPrice, now);
     await _unlockBadges(txn);
     return ImmoResult.done;
   });
@@ -181,18 +192,21 @@ class ImmoDao implements ImmoRepository {
       item.valueMinor,
       feeDiscountBps: badgeSaleFeeDiscountBps(equipped),
     );
-    // Le détail courant est supprimé ; le journal append-only reste.
-    await txn.delete(
-      'property_upgrades',
-      where: 'property_id = ?',
-      whereArgs: [propertyId],
-    );
     await txn.delete(
       'owned_properties',
       where: 'property_id = ?',
       whereArgs: [propertyId],
     );
-    await _credit(txn, proceeds);
+    final basisMinor =
+        BigInt.from(item.purchasePriceMinor) +
+        BigInt.from(item.upgradeSpendMinor);
+    final netProceeds = BigInt.from(proceeds);
+    final profitMinor = netProceeds > basisMinor
+        ? netProceeds - basisMinor
+        : BigInt.zero;
+    final principalMinor = (netProceeds - profitMinor).toInt();
+    final creditedProfitMinor = await _creditEarnings(txn, profitMinor.toInt());
+    await _credit(txn, principalMinor + creditedProfitMinor);
     await _journal(txn, propertyId, 'sell', proceeds, now);
     return ImmoResult.done;
   });
@@ -225,6 +239,7 @@ class ImmoDao implements ImmoRepository {
   Future<ImmoResult> toggleEquippedBadge({
     required String cardId,
     required String badgeId,
+    int? slotIndex,
   }) => _run((txn, _) async {
     final cards = ImmoCard.cards.where((card) => card.id == cardId);
     if (cards.isEmpty || !isCardUnlocked(cards.first, await _badges(txn))) {
@@ -247,16 +262,28 @@ class ImmoDao implements ImmoRepository {
       );
       return ImmoResult.done;
     }
-    final count = Sqflite.firstIntValue(
-      await txn.rawQuery(
-        'SELECT COUNT(*) FROM immo_equipped_badges WHERE card_id = ?',
-        [cardId],
-      ),
-    )!;
-    if (count >= cards.first.maxBadgeSlots) return ImmoResult.badgeSlotsFull;
+    final occupied = await txn.query(
+      'immo_equipped_badges',
+      columns: const ['slot_index'],
+      where: 'card_id = ?',
+      whereArgs: [cardId],
+    );
+    final usedSlots = {for (final row in occupied) row['slot_index']! as int};
+    final targetSlot =
+        slotIndex ??
+        List<int>.generate(
+          cards.first.maxBadgeSlots,
+          (index) => index,
+        ).firstWhere((index) => !usedSlots.contains(index), orElse: () => -1);
+    if (targetSlot < 0 ||
+        targetSlot >= cards.first.maxBadgeSlots ||
+        usedSlots.contains(targetSlot)) {
+      return ImmoResult.badgeSlotsFull;
+    }
     await txn.insert('immo_equipped_badges', {
       'card_id': cardId,
       'badge_id': badgeId,
+      'slot_index': targetSlot,
     });
     return ImmoResult.done;
   });
@@ -296,14 +323,16 @@ class ImmoDao implements ImmoRepository {
       if (accrual.periods == 0) continue;
       final rent = monthlyRentMinor(item.valueMinor, bonusBps: bonus);
       final amount = rent * accrual.periods;
-      await _credit(txn, amount);
-      await txn.insert('rent_ledger', {
-        'property_id': id,
-        'periods': accrual.periods,
-        'rent_per_period_minor': rent,
-        'amount_minor': amount,
-        'paid_at': now,
-      });
+      final credited = await _creditEarnings(txn, amount);
+      if (credited > 0) {
+        await txn.insert('rent_ledger', {
+          'property_id': id,
+          'periods': accrual.periods,
+          'rent_per_period_minor': rent,
+          'amount_minor': credited,
+          'paid_at': now,
+        });
+      }
       await txn.update(
         'owned_properties',
         {'rent_anchor_at': accrual.anchorMs},
@@ -341,6 +370,28 @@ class ImmoDao implements ImmoRepository {
       [amount, _immo],
     );
     if (changed != 1) throw StateError('Compte immobilier introuvable');
+  }
+
+  Future<int> _creditEarnings(Transaction txn, int amount) async {
+    final profile = (await txn.query(
+      'immo_profile',
+      columns: const ['selected_card_id'],
+      where: 'id = 1',
+    )).single;
+    final card = ImmoCard.byId(profile['selected_card_id']! as String);
+    final account = (await txn.query(
+      'bank_accounts',
+      columns: const ['balance_minor'],
+      where: 'id = ?',
+      whereArgs: [_immo],
+    )).single;
+    final balance = account['balance_minor']! as int;
+    final cap = card.earningsCapMinor;
+    final credited = cap == null
+        ? amount
+        : (cap - balance).clamp(0, amount).toInt();
+    if (credited > 0) await _credit(txn, credited);
+    return credited;
   }
 
   Future<void> _journal(
@@ -454,12 +505,30 @@ class ImmoDao implements ImmoRepository {
     final checking = await account(DatabaseConstants.accountChecking);
     final game = (await txn.query('game_profile', where: 'id = 1')).single;
     final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    final upgradeRows = await txn.query('property_upgrades');
+    final upgradesByProperty = <String, Set<UpgradeType>>{};
+    for (final row in upgradeRows) {
+      final type = UpgradeType.byId(row['upgrade_id']! as String);
+      if (type != null) {
+        upgradesByProperty
+            .putIfAbsent(row['property_id']! as String, () => <UpgradeType>{})
+            .add(type);
+      }
+    }
     final owned = await _owned(txn);
     final equippedByCard = <String, Set<String>>{};
-    for (final row in await txn.query('immo_equipped_badges')) {
+    final equippedSlotsByCard = <String, Map<String, int>>{};
+    for (final row in await txn.query(
+      'immo_equipped_badges',
+      orderBy: 'card_id ASC, slot_index ASC',
+    )) {
       equippedByCard
           .putIfAbsent(row['card_id']! as String, () => <String>{})
           .add(row['badge_id']! as String);
+      equippedSlotsByCard.putIfAbsent(
+        row['card_id']! as String,
+        () => <String, int>{},
+      )[row['badge_id']! as String] = row['slot_index']! as int;
     }
     return ImmoSnapshot(
       balanceMinor: immo['balance_minor']! as int,
@@ -477,6 +546,8 @@ class ImmoDao implements ImmoRepository {
       selectedCardId: profile['selected_card_id']! as String,
       totalUpgradeCount: await _totalUpgradeCount(txn),
       equippedBadgesByCard: equippedByCard,
+      equippedBadgeSlotsByCard: equippedSlotsByCard,
+      retainedUpgrades: upgradesByProperty,
       cardNumbers: {
         for (final row in await txn.query('immo_cards'))
           row['card_id']! as String: row['card_number']! as String,

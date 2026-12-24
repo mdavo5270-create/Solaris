@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/format/money_format.dart';
 import '../../contracts/immo_models.dart';
-import '../../rules/badge_rules.dart';
 import '../../rules/card_rules.dart';
 import '../immo_theme.dart';
 import 'immo_badge_slot.dart';
@@ -67,21 +66,6 @@ class ImmoCardFront extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
-            if (onFlip != null)
-              IconButton(
-                tooltip: 'Sans contact',
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 36,
-                  height: 36,
-                ),
-                padding: EdgeInsets.zero,
-                onPressed: onFlip,
-                icon: const Icon(
-                  Icons.contactless_outlined,
-                  color: Colors.white70,
-                ),
-              ),
             if (onOpenServices != null)
               IconButton(
                 tooltip: 'Services',
@@ -104,6 +88,7 @@ class ImmoCardFront extends StatelessWidget {
           ),
         ),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
               child: Column(
@@ -127,6 +112,21 @@ class ImmoCardFront extends StatelessWidget {
                 ],
               ),
             ),
+            if (onFlip != null)
+              IconButton(
+                tooltip: 'Sans contact',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: onFlip,
+                icon: const Icon(
+                  Icons.contactless_outlined,
+                  color: Colors.white70,
+                ),
+              ),
           ],
         ),
       ],
@@ -135,18 +135,21 @@ class ImmoCardFront extends StatelessWidget {
 }
 
 class ImmoCardBack extends StatelessWidget {
-  const ImmoCardBack({super.key, required this.snapshot, required this.card});
+  const ImmoCardBack({
+    super.key,
+    required this.snapshot,
+    required this.card,
+    this.onFlip,
+  });
 
   final ImmoSnapshot snapshot;
   final ImmoCard card;
+  final VoidCallback? onFlip;
 
   @override
   Widget build(BuildContext context) {
-    final equipped = ImmoBadge.badges
-        .where(
-          (badge) => snapshot.equippedBadgesFor(card.id).contains(badge.id),
-        )
-        .toList();
+    final equipped = snapshot.equippedBadgeSlotsFor(card.id).entries.toList()
+      ..sort((left, right) => left.value.compareTo(right.value));
     final isActive = snapshot.selectedCardId == card.id;
     return ImmoCardShell(
       cardId: card.id,
@@ -170,13 +173,22 @@ class ImmoCardBack extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var index = 0; index < 10; index++)
-                  ImmoBadgeSlot(
-                    badgeId: index < equipped.length
-                        ? equipped[index].id
-                        : null,
-                    unlocked: true,
-                    active: isActive,
-                    size: 20,
+                  Builder(
+                    builder: (context) {
+                      String? badgeId;
+                      for (final entry in equipped) {
+                        if (entry.value == index) {
+                          badgeId = entry.key;
+                          break;
+                        }
+                      }
+                      return ImmoBadgeSlot(
+                        badgeId: badgeId,
+                        unlocked: badgeId != null,
+                        active: isActive,
+                        size: 20,
+                      );
+                    },
                   ),
               ],
             ),
@@ -201,6 +213,21 @@ class ImmoCardBack extends StatelessWidget {
                   style: const TextStyle(fontSize: 10),
                 ),
               ),
+              if (onFlip != null)
+                IconButton(
+                  tooltip: 'Sans contact',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 36,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: onFlip,
+                  icon: const Icon(
+                    Icons.contactless_outlined,
+                    color: Colors.white70,
+                  ),
+                ),
             ],
           ),
           Text(
@@ -213,38 +240,32 @@ class ImmoCardBack extends StatelessWidget {
   }
 }
 
-/// Retourne la carte au toucher.
 class FlipCard extends StatelessWidget {
   const FlipCard({
     super.key,
     required this.showBack,
-    required this.onTap,
     required this.front,
     required this.back,
   });
 
   final bool showBack;
-  final VoidCallback onTap;
   final Widget front;
   final Widget back;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    child: TweenAnimationBuilder<double>(
-      tween: Tween(end: showBack ? 1 : 0),
-      duration: const Duration(milliseconds: 480),
-      builder: (context, progress, _) {
-        final isBack = progress >= 0.5;
-        final angle = (isBack ? 1 - progress : progress) * math.pi;
-        return Transform(
-          alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, 0.001)
-            ..rotateY(angle),
-          child: isBack ? back : front,
-        );
-      },
-    ),
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: showBack ? 1 : 0),
+    duration: const Duration(milliseconds: 480),
+    builder: (context, progress, _) {
+      final isBack = progress >= 0.5;
+      final angle = (isBack ? 1 - progress : progress) * math.pi;
+      return Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.001)
+          ..rotateY(angle),
+        child: isBack ? back : front,
+      );
+    },
   );
 }

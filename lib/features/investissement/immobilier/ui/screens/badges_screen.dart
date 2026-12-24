@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/format/money_format.dart';
 import '../../application/immobilier_controller.dart';
+import '../../contracts/immo_models.dart';
 import '../../rules/badge_rules.dart';
 import '../immo_theme.dart';
 import '../widgets/immo_widgets.dart';
@@ -12,6 +13,63 @@ class BadgesScreen extends StatelessWidget {
   const BadgesScreen({super.key, required this.controller});
 
   final ImmobilierController controller;
+
+  Future<void> _toggleBadge(
+    BuildContext context,
+    ImmoSnapshot snapshot,
+    String badgeId,
+    bool isEquipped,
+  ) async {
+    final card = snapshot.selectedCard;
+    int? slotIndex;
+    if (!isEquipped) {
+      final occupied = snapshot.equippedBadgeSlotsFor(card.id).values.toSet();
+      final available = [
+        for (var index = 0; index < card.maxBadgeSlots; index++)
+          if (!occupied.contains(index)) index,
+      ];
+      if (available.isEmpty) {
+        showImmoMessage(
+          context,
+          'La carte ${card.name} est pleine. Retirez un badge ou choisissez une carte avec plus d’emplacements.',
+        );
+        return;
+      }
+      slotIndex = await showModalBottomSheet<int>(
+        context: context,
+        backgroundColor: ImmoColors.card,
+        builder: (context) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Choisir un emplacement',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              for (final index in available)
+                ListTile(
+                  title: Text('Emplacement ${index + 1}'),
+                  trailing: const Icon(Icons.add_circle_outline_rounded),
+                  onTap: () => Navigator.pop(context, index),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (slotIndex == null || !context.mounted) return;
+    }
+
+    final result = await controller.toggleEquippedBadge(
+      cardId: card.id,
+      badgeId: badgeId,
+      slotIndex: slotIndex,
+    );
+    if (context.mounted) showImmoMessage(context, result.message);
+  }
 
   @override
   Widget build(BuildContext context) => ImmoPage(
@@ -115,6 +173,29 @@ class BadgesScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                       ],
+                      if (unlocked)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: isEquipped
+                              ? OutlinedButton(
+                                  onPressed: () => _toggleBadge(
+                                    context,
+                                    snapshot,
+                                    badge.id,
+                                    true,
+                                  ),
+                                  child: const Text('Retirer'),
+                                )
+                              : FilledButton(
+                                  onPressed: () => _toggleBadge(
+                                    context,
+                                    snapshot,
+                                    badge.id,
+                                    false,
+                                  ),
+                                  child: const Text('Équiper'),
+                                ),
+                        ),
                     ],
                   ),
                 );

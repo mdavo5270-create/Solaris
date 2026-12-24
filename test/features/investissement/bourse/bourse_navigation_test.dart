@@ -6,6 +6,8 @@ import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart
 import 'package:solaris/features/investissement/bourse/ui/screens/my_portfolio_screen.dart';
 import 'package:solaris/features/investissement/bourse/ui/screens/stock_detail_screen.dart';
 import 'package:solaris/features/investissement/bourse/ui/screens/stock_market_screen.dart';
+import 'package:solaris/features/investissement/bourse/ui/widgets/price_candle_chart.dart';
+import 'package:solaris/features/investissement/bourse/ui/widgets/stock_candle_sparkline.dart';
 
 void main() {
   final stock = StockDefinition(
@@ -52,6 +54,51 @@ void main() {
     expect(find.text('Vendre'), findsNothing);
   });
 
+  testWidgets('market rows keep the price and historical sparkline visible', (
+    tester,
+  ) async {
+    final api = _FakeStocksApi(
+      quote: quote,
+      candles: const [
+        StockCandle(
+          bucketStartTick: 1,
+          openMinor: 12000,
+          highMinor: 13000,
+          lowMinor: 11000,
+          closeMinor: 12500,
+          volume: 100,
+        ),
+        StockCandle(
+          bucketStartTick: 2,
+          openMinor: 12500,
+          highMinor: 13500,
+          lowMinor: 11800,
+          closeMinor: 13200,
+          volume: 100,
+        ),
+      ],
+    );
+    final providers = StocksProviders(api)..quotes = [quote];
+    addTearDown(providers.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StockMarketScreen(
+            providers: providers,
+            sector: 'Tous',
+            sort: 'Variation',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('125,00 Lira'), findsOneWidget);
+    expect(find.byType(StockCandleSparkline), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('stock detail range labels come from saved daily candles', (
     tester,
   ) async {
@@ -87,6 +134,58 @@ void main() {
 
     expect(find.text('MAX  162,50 Lira'), findsOneWidget);
     expect(find.text('MIN  98,00 Lira'), findsOneWidget);
+  });
+
+  testWidgets('stock detail paints the saved historical candles', (
+    tester,
+  ) async {
+    final api = _FakeStocksApi(
+      quote: quote,
+      candles: const [
+        StockCandle(
+          bucketStartTick: 1,
+          openMinor: 12000,
+          highMinor: 13000,
+          lowMinor: 11000,
+          closeMinor: 12500,
+          volume: 100,
+        ),
+        StockCandle(
+          bucketStartTick: 2,
+          openMinor: 12500,
+          highMinor: 13500,
+          lowMinor: 11800,
+          closeMinor: 13200,
+          volume: 100,
+        ),
+      ],
+    );
+    final providers = StocksProviders(api)..quotes = [quote];
+    addTearDown(providers.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StockMarketScreen(
+            providers: providers,
+            sector: 'Tous',
+            sort: 'Variation',
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('TEST').first);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PriceCandleChart), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(PriceCandleChart),
+        matching: find.byType(CustomPaint),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('stock favorite state survives leaving and reopening detail', (

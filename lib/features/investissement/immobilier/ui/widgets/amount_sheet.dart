@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/decimal_input_formatters.dart';
 import '../../../../../core/format/money_format.dart';
 import '../immo_theme.dart';
 import 'immo_widgets.dart';
@@ -61,6 +62,7 @@ class _AmountSheetState extends State<_AmountSheet> {
           controller: _input,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: decimalInputFormatters(2),
           decoration: InputDecoration(
             labelText: 'Montant',
             suffixText: 'Lira',

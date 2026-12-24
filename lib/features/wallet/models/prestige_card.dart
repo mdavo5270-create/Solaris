@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../rules/wallet_card_rules.dart';
+
 class PrestigeCard {
   const PrestigeCard({
     required this.id,
@@ -20,6 +22,7 @@ class PrestigeCard {
   final Color accentColor;
 
   String get demoNumber => '0000 0000 0000 $lastFour';
+  int? get earningsCapMinor => walletCardEarningsCapMinor(id);
 
   static const cards = <PrestigeCard>[
     PrestigeCard(

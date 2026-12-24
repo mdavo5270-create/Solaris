@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_constants.dart';
 import '../../../../core/engine/offline_calculator.dart';
+import '../../../wallet/rules/wallet_card_rules.dart';
 import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../rules/execution/fill_calculator.dart';
@@ -506,9 +507,43 @@ WHERE candle.timeframe = ?
       quantity: quantity,
     );
     final netMinor = fill.grossMinor - fill.feesMinor;
+    final basisMinor =
+        BigInt.from(position['average_cost_minor'] as int) *
+        BigInt.from(quantity);
+    final netBig = BigInt.from(netMinor);
+    final profitBig = netBig > basisMinor ? netBig - basisMinor : BigInt.zero;
+    final principalMinor = (netBig - profitBig).toInt();
+    final balanceRows = await txn.query(
+      'bank_accounts',
+      columns: const ['balance_minor'],
+      where: 'id = ?',
+      whereArgs: [DatabaseConstants.accountStocks],
+      limit: 1,
+    );
+    if (balanceRows.isEmpty) {
+      throw StateError('Le Compte Titres est introuvable pendant la vente.');
+    }
+    final profileRows = await txn.query(
+      'game_profile',
+      columns: const ['active_card_id'],
+      where: 'id = 1',
+    );
+    if (profileRows.isEmpty) {
+      throw StateError('Le profil joueur est introuvable pendant la vente.');
+    }
+    final capMinor = walletCardEarningsCapMinor(
+      profileRows.single['active_card_id']! as String,
+    );
+    final balanceMinor = balanceRows.single['balance_minor']! as int;
+    final allowedProfitMinor = allowedEarningsMinor(
+      balanceMinor: balanceMinor,
+      earningsMinor: profitBig.toInt(),
+      capMinor: capMinor,
+    );
+    final creditedMinor = principalMinor + allowedProfitMinor;
     final credit = await txn.rawUpdate(
       'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-      [netMinor, DatabaseConstants.accountStocks],
+      [creditedMinor, DatabaseConstants.accountStocks],
     );
     if (credit != 1) {
       throw StateError('Le Compte Titres est introuvable pendant la vente.');
@@ -782,6 +817,28 @@ WHERE candle.timeframe = ?
     const ticksPerWriteBatch = 24;
     var batch = txn.batch();
     var dividendTotal = 0;
+    final stocksBalanceRows = await txn.query(
+      'bank_accounts',
+      columns: const ['balance_minor'],
+      where: 'id = ?',
+      whereArgs: [DatabaseConstants.accountStocks],
+      limit: 1,
+    );
+    if (stocksBalanceRows.isEmpty) {
+      throw StateError('Le Compte Titres est introuvable pendant le marché.');
+    }
+    var stocksBalanceMinor = stocksBalanceRows.single['balance_minor']! as int;
+    final profileRows = await txn.query(
+      'game_profile',
+      columns: const ['active_card_id'],
+      where: 'id = 1',
+    );
+    if (profileRows.isEmpty) {
+      throw StateError('Le profil joueur est introuvable pendant le marché.');
+    }
+    final dividendCapMinor = walletCardEarningsCapMinor(
+      profileRows.single['active_card_id']! as String,
+    );
     for (var offset = 1; offset <= ticks; offset++) {
       final tick = currentTick + offset;
       for (final stock in catalog) {
@@ -826,14 +883,24 @@ WHERE candle.timeframe = ?
           final key = _entitlementKey(stock.ticker, tick);
           final entitlement = entitlements.remove(key);
           if (entitlement != null) {
-            final amountMinor = entitlement.shares * entitlement.perShareMinor;
-            dividendTotal += amountMinor;
-            batch.insert('stock_dividend_ledger', {
-              'ticker': stock.ticker,
-              'amount_minor': amountMinor,
-              'created_at': updatedAt,
-              'tick': tick,
-            });
+            final earnedMinor =
+                (BigInt.from(entitlement.shares) *
+                        BigInt.from(entitlement.perShareMinor))
+                    .toInt();
+            final amountMinor = allowedEarningsMinor(
+              balanceMinor: stocksBalanceMinor + dividendTotal,
+              earningsMinor: earnedMinor,
+              capMinor: dividendCapMinor,
+            );
+            if (amountMinor > 0) {
+              dividendTotal += amountMinor;
+              batch.insert('stock_dividend_ledger', {
+                'ticker': stock.ticker,
+                'amount_minor': amountMinor,
+                'created_at': updatedAt,
+                'tick': tick,
+              });
+            }
             batch.delete(
               'stock_dividend_entitlements',
               where: 'ticker = ? AND pay_tick = ?',
@@ -885,6 +952,7 @@ WHERE candle.timeframe = ?
           );
         }
         await batch.commit(noResult: true);
+        stocksBalanceMinor += dividendTotal;
         if (offset < ticks) {
           batch = txn.batch();
           dividendTotal = 0;

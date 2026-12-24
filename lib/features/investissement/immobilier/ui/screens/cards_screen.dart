@@ -26,12 +26,10 @@ class ImmoCardsScreen extends StatelessWidget {
               final selected = card.id == snapshot.selectedCardId;
               final unlocked = isCardUnlocked(card, snapshot.badges);
               return ImmoTile(
-                onTap: unlocked
-                    ? () => pushImmo(
-                        context,
-                        CardDetailScreen(controller: controller, card: card),
-                      )
-                    : null,
+                onTap: () => pushImmo(
+                  context,
+                  CardDetailScreen(controller: controller, card: card),
+                ),
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text('Carte ${card.name}'),

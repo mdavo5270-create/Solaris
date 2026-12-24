@@ -40,9 +40,6 @@ class MyPropertiesScreen extends StatelessWidget {
               property: item.property,
               priceMinor: item.valueMinor,
               details: 'Loyer : ${formatLira(snapshot.rentOf(item))} / mois',
-              favorite: snapshot.favorites.contains(item.property.id),
-              onToggleFavorite: () =>
-                  controller.toggleFavorite(item.property.id),
               onTap: () => pushImmo(
                 context,
                 OwnedPropertyScreen(
