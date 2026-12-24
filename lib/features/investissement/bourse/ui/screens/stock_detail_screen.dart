@@ -8,6 +8,7 @@ import '../../catalog/stock_definition.dart';
 import '../../contracts/stocks_api.dart';
 import '../widgets/order_bottom_sheet.dart';
 import '../widgets/price_candle_chart.dart';
+import '../widgets/stock_chart_data.dart';
 
 class StockDetailScreen extends StatefulWidget {
   const StockDetailScreen({
@@ -24,8 +25,17 @@ class StockDetailScreen extends StatefulWidget {
 }
 
 class _StockDetailScreenState extends State<StockDetailScreen> {
-  static const _periods = ['1J', '1S', '1M', '3M', '1A', '2A'];
-  String _period = '1J';
+  static const _periods = StockChartPeriod.values;
+  StockChartPeriod _period = StockChartPeriod.day;
+
+  @override
+  void didUpdateWidget(covariant StockDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers) {
+      oldWidget.providers.removeListener(_refresh);
+      widget.providers.addListener(_refresh);
+    }
+  }
 
   @override
   void initState() {
@@ -80,24 +90,19 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                 previousCloseMinor: previousClose,
               ),
             ),
-            Stack(
-              children: [
-                _HistoricalChart(
-                  providers: widget.providers,
-                  ticker: stock.ticker,
-                  period: _period,
-                  height: 204,
-                ),
-                Positioned.fill(
-                  child: _DailyRangeLabels(
-                    providers: widget.providers,
-                    ticker: stock.ticker,
-                  ),
-                ),
-              ],
+            _DailyRangeLabels(
+              providers: widget.providers,
+              ticker: stock.ticker,
+              period: _period,
+            ),
+            _HistoricalChart(
+              providers: widget.providers,
+              ticker: stock.ticker,
+              period: _period,
+              height: 204,
             ),
             ColoredBox(
-              color: const Color(0xFF14171F),
+              color: AppColors.surface,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                 child: Row(
@@ -121,7 +126,7 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                             ),
                           ),
                           child: Text(
-                            period,
+                            period.label,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -264,7 +269,7 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                 children: [
                   for (final period in _periods)
                     ChoiceChip(
-                      label: Text(period),
+                      label: Text(period.label),
                       selected: period == _period,
                       onSelected: (_) {
                         setState(() => _period = period);
@@ -312,8 +317,17 @@ class StockPositionDetailScreen extends StatefulWidget {
 }
 
 class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
-  static const _periods = ['1J', '1S', '1M', '3M', '1A', '2A'];
-  String _period = '1J';
+  static const _periods = StockChartPeriod.values;
+  StockChartPeriod _period = StockChartPeriod.day;
+
+  @override
+  void didUpdateWidget(covariant StockPositionDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers) {
+      oldWidget.providers.removeListener(_refresh);
+      widget.providers.addListener(_refresh);
+    }
+  }
 
   @override
   void initState() {
@@ -391,21 +405,16 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                 previousCloseMinor: quote.priceMinor - changeMinor,
               ),
             ),
-            Stack(
-              children: [
-                _HistoricalChart(
-                  providers: widget.providers,
-                  ticker: stock.ticker,
-                  period: _period,
-                  height: 204,
-                ),
-                Positioned.fill(
-                  child: _DailyRangeLabels(
-                    providers: widget.providers,
-                    ticker: stock.ticker,
-                  ),
-                ),
-              ],
+            _DailyRangeLabels(
+              providers: widget.providers,
+              ticker: stock.ticker,
+              period: _period,
+            ),
+            _HistoricalChart(
+              providers: widget.providers,
+              ticker: stock.ticker,
+              period: _period,
+              height: 204,
             ),
             ColoredBox(
               color: AppColors.surface,
@@ -432,7 +441,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                             ),
                           ),
                           child: Text(
-                            period,
+                            period.label,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -611,7 +620,7 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                 children: [
                   for (final period in _periods)
                     ChoiceChip(
-                      label: Text(period),
+                      label: Text(period.label),
                       selected: period == _period,
                       onSelected: (_) {
                         setState(() => _period = period);
@@ -725,10 +734,15 @@ class _PersistentFavoriteButtonState extends State<_PersistentFavoriteButton> {
 }
 
 class _DailyRangeLabels extends StatefulWidget {
-  const _DailyRangeLabels({required this.providers, required this.ticker});
+  const _DailyRangeLabels({
+    required this.providers,
+    required this.ticker,
+    required this.period,
+  });
 
   final StocksProviders providers;
   final String ticker;
+  final StockChartPeriod period;
 
   @override
   State<_DailyRangeLabels> createState() => _DailyRangeLabelsState();
@@ -736,27 +750,67 @@ class _DailyRangeLabels extends StatefulWidget {
 
 class _DailyRangeLabelsState extends State<_DailyRangeLabels> {
   late Future<List<StockCandle>> _candles;
+  int? _lastPriceMinor;
+  late int _lastMarketRevision;
 
   @override
   void initState() {
     super.initState();
+    _lastPriceMinor = _currentPriceMinor();
+    _lastMarketRevision = widget.providers.marketRevision;
+    widget.providers.addListener(_onProvidersChanged);
     _loadCandles();
   }
 
   @override
   void didUpdateWidget(covariant _DailyRangeLabels oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers) {
+      oldWidget.providers.removeListener(_onProvidersChanged);
+      widget.providers.addListener(_onProvidersChanged);
+      _lastPriceMinor = _currentPriceMinor();
+      _lastMarketRevision = widget.providers.marketRevision;
+    } else if (oldWidget.ticker != widget.ticker) {
+      _lastPriceMinor = _currentPriceMinor();
+    }
     if (oldWidget.ticker != widget.ticker ||
+        oldWidget.period != widget.period ||
         oldWidget.providers != widget.providers) {
       _loadCandles();
     }
   }
 
+  int? _currentPriceMinor() {
+    for (final quote in widget.providers.quotes) {
+      if (quote.stock.ticker == widget.ticker) return quote.priceMinor;
+    }
+    return null;
+  }
+
+  void _onProvidersChanged() {
+    if (!mounted || widget.providers.loading) return;
+    final priceMinor = _currentPriceMinor();
+    final marketRevision = widget.providers.marketRevision;
+    if (priceMinor == _lastPriceMinor &&
+        marketRevision == _lastMarketRevision) {
+      return;
+    }
+    _lastPriceMinor = priceMinor;
+    _lastMarketRevision = marketRevision;
+    setState(_loadCandles);
+  }
+
   void _loadCandles() {
-    _candles = widget.providers.api.getCandles(
-      widget.ticker,
-      CandleResolution.fiveMinutes,
-    );
+    final period = widget.period;
+    _candles = widget.providers.api
+        .getCandles(widget.ticker, period.resolution)
+        .then((candles) => selectStockChartCandles(period, candles));
+  }
+
+  @override
+  void dispose() {
+    widget.providers.removeListener(_onProvidersChanged);
+    super.dispose();
   }
 
   @override
@@ -775,29 +829,23 @@ class _DailyRangeLabelsState extends State<_DailyRangeLabels> {
                 .map((candle) => candle.lowMinor)
                 .reduce((a, b) => a < b ? a : b);
       final unavailable = snapshot.hasError ? 'Historique indisponible' : null;
-      return IgnorePointer(
-        child: Stack(
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Positioned(
-              left: 18,
-              top: 12,
-              child: Tooltip(
-                message: unavailable ?? 'Plus haut du jour',
-                child: _RangeLabel(
-                  label: 'MAX',
-                  value: high == null ? '—' : formatLira(high),
-                ),
+            Tooltip(
+              message: unavailable ?? 'Plus haut sur ${widget.period.label}',
+              child: _RangeLabel(
+                label: 'MAX',
+                value: high == null ? '—' : formatLira(high),
               ),
             ),
-            Positioned(
-              left: 18,
-              bottom: 12,
-              child: Tooltip(
-                message: unavailable ?? 'Plus bas du jour',
-                child: _RangeLabel(
-                  label: 'MIN',
-                  value: low == null ? '—' : formatLira(low),
-                ),
+            Tooltip(
+              message: unavailable ?? 'Plus bas sur ${widget.period.label}',
+              child: _RangeLabel(
+                label: 'MIN',
+                value: low == null ? '—' : formatLira(low),
               ),
             ),
           ],
@@ -817,7 +865,7 @@ class _HistoricalChart extends StatefulWidget {
 
   final StocksProviders providers;
   final String ticker;
-  final String period;
+  final StockChartPeriod period;
   final double height;
 
   @override
@@ -826,16 +874,29 @@ class _HistoricalChart extends StatefulWidget {
 
 class _HistoricalChartState extends State<_HistoricalChart> {
   late Future<List<StockCandle>> _candles;
+  int? _lastPriceMinor;
+  late int _lastMarketRevision;
 
   @override
   void initState() {
     super.initState();
+    _lastPriceMinor = _currentPriceMinor();
+    _lastMarketRevision = widget.providers.marketRevision;
+    widget.providers.addListener(_onProvidersChanged);
     _loadCandles();
   }
 
   @override
   void didUpdateWidget(covariant _HistoricalChart oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers) {
+      oldWidget.providers.removeListener(_onProvidersChanged);
+      widget.providers.addListener(_onProvidersChanged);
+      _lastPriceMinor = _currentPriceMinor();
+      _lastMarketRevision = widget.providers.marketRevision;
+    } else if (oldWidget.ticker != widget.ticker) {
+      _lastPriceMinor = _currentPriceMinor();
+    }
     if (oldWidget.ticker != widget.ticker ||
         oldWidget.period != widget.period ||
         oldWidget.providers != widget.providers) {
@@ -843,13 +904,37 @@ class _HistoricalChartState extends State<_HistoricalChart> {
     }
   }
 
+  int? _currentPriceMinor() {
+    for (final quote in widget.providers.quotes) {
+      if (quote.stock.ticker == widget.ticker) return quote.priceMinor;
+    }
+    return null;
+  }
+
+  void _onProvidersChanged() {
+    if (!mounted || widget.providers.loading) return;
+    final priceMinor = _currentPriceMinor();
+    final marketRevision = widget.providers.marketRevision;
+    if (priceMinor == _lastPriceMinor &&
+        marketRevision == _lastMarketRevision) {
+      return;
+    }
+    _lastPriceMinor = priceMinor;
+    _lastMarketRevision = marketRevision;
+    setState(_loadCandles);
+  }
+
   void _loadCandles() {
-    final resolution = switch (widget.period) {
-      '1J' => CandleResolution.fiveMinutes,
-      '1S' => CandleResolution.hourly,
-      _ => CandleResolution.daily,
-    };
-    _candles = widget.providers.api.getCandles(widget.ticker, resolution);
+    final period = widget.period;
+    _candles = widget.providers.api
+        .getCandles(widget.ticker, period.resolution)
+        .then((candles) => selectStockChartCandles(period, candles));
+  }
+
+  @override
+  void dispose() {
+    widget.providers.removeListener(_onProvidersChanged);
+    super.dispose();
   }
 
   @override
@@ -874,11 +959,7 @@ class _HistoricalChartState extends State<_HistoricalChart> {
           child: const Center(child: CircularProgressIndicator()),
         );
       }
-      final candles = snapshot.data!;
-      final visibleCandles = candles.length > 130
-          ? candles.sublist(candles.length - 130)
-          : candles;
-      return PriceCandleChart(height: widget.height, candles: visibleCandles);
+      return PriceCandleChart(height: widget.height, candles: snapshot.data!);
     },
   );
 }

@@ -10,7 +10,10 @@ class StocksProviders extends ChangeNotifier {
   List<StockPosition> positions = const [];
   int stocksCashMinor = 0;
   int checkingCashMinor = 0;
+  int _marketRevision = 0;
   bool loading = false;
+
+  int get marketRevision => _marketRevision;
 
   BigInt get portfolioMarketValueMinor {
     final prices = {
@@ -54,6 +57,9 @@ class StocksProviders extends ChangeNotifier {
 
   Future<void> advanceMarket() async {
     final advancedTicks = await api.advanceMarket();
-    if (advancedTicks > 0) await refresh();
+    if (advancedTicks > 0) {
+      _marketRevision += advancedTicks;
+      await refresh();
+    }
   }
 }

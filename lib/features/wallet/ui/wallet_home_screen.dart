@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/format/money_format.dart';
 import '../../investissement/bourse/application/stocks_providers.dart';
 import '../../investissement/bourse/contracts/stocks_api.dart';
+import '../../investissement/bourse/ui/screens/stock_detail_screen.dart';
 import '../../investissement/bourse/ui/widgets/stock_candle_sparkline.dart';
 import '../state/wallet_controller.dart';
 import 'wallet_widgets.dart';
@@ -90,7 +91,8 @@ class WalletHomeScreen extends StatelessWidget {
                             Expanded(
                               child: _MarketHighlight(
                                 quote: topLoser,
-                                positive: false,
+                                label: 'PLUS FORTE BAISSE',
+                                positive: topLoser.change24hBps >= 0,
                                 providers: providers!,
                               ),
                             ),
@@ -98,7 +100,8 @@ class WalletHomeScreen extends StatelessWidget {
                             Expanded(
                               child: _MarketHighlight(
                                 quote: topGainer,
-                                positive: true,
+                                label: 'PLUS FORTE HAUSSE',
+                                positive: topGainer.change24hBps >= 0,
                                 providers: providers!,
                               ),
                             ),
@@ -128,7 +131,8 @@ class WalletHomeScreen extends StatelessWidget {
                               final quote = item.quote;
                               final positive = (quote?.change24hBps ?? 0) >= 0;
                               return _HoldingTile(
-                                ticker: item.position.stock.ticker,
+                                position: item.position,
+                                quote: item.quote,
                                 changeBps: quote?.change24hBps ?? 0,
                                 positive: positive,
                                 providers: providers!,
@@ -152,86 +156,108 @@ class WalletHomeScreen extends StatelessWidget {
 class _MarketHighlight extends StatelessWidget {
   const _MarketHighlight({
     required this.quote,
+    required this.label,
     required this.positive,
     required this.providers,
   });
 
   final StockQuote quote;
+  final String label;
   final bool positive;
   final StocksProviders providers;
 
   @override
   Widget build(BuildContext context) {
     final color = positive ? walletGreen : walletRed;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: walletSurface,
+    return Material(
+      color: walletSurface,
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        key: ValueKey('wallet-market-${quote.stock.ticker}'),
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: walletLine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            positive ? 'PLUS FORTE HAUSSE' : 'PLUS FORTE BAISSE',
-            style: const TextStyle(
-              color: walletMuted,
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                StockDetailScreen(providers: providers, quote: quote),
           ),
-          const SizedBox(height: 12),
-          Row(
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: walletLine),
+          ),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              WalletLogo(ticker: quote.stock.ticker, color: color, size: 37),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      quote.stock.ticker,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      formatLira(quote.priceMinor),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: walletMuted, fontSize: 11),
-                    ),
-                  ],
+              Text(
+                label,
+                style: const TextStyle(
+                  color: walletMuted,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
                 ),
               ),
-              SizedBox(
-                width: 58,
-                height: 36,
-                child: _WalletCandleSparkline(
-                  providers: providers,
-                  ticker: quote.stock.ticker,
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WalletLogo(
+                    ticker: quote.stock.ticker,
+                    color: color,
+                    size: 37,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          quote.stock.ticker,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          formatLira(quote.priceMinor),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: walletMuted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 58,
+                    height: 36,
+                    child: _WalletCandleSparkline(
+                      providers: providers,
+                      ticker: quote.stock.ticker,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 11),
+              Text(
+                '${positive ? '↑' : '↓'} ${_percent(quote.change24hBps)}%',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 11),
-          Text(
-            '${positive ? '↑' : '↓'} ${_percent(quote.change24hBps)}%',
-            style: TextStyle(
-              color: color,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -242,13 +268,15 @@ class _MarketHighlight extends StatelessWidget {
 
 class _HoldingTile extends StatelessWidget {
   const _HoldingTile({
-    required this.ticker,
+    required this.position,
+    required this.quote,
     required this.changeBps,
     required this.positive,
     required this.providers,
   });
 
-  final String ticker;
+  final StockPosition position;
+  final StockQuote? quote;
   final int changeBps;
   final bool positive;
   final StocksProviders providers;
@@ -256,32 +284,55 @@ class _HoldingTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = positive ? walletGreen : walletRed;
-    return Container(
-      width: 92,
-      decoration: BoxDecoration(
-        color: walletSurface,
+    final ticker = position.stock.ticker;
+    final positionQuote = quote;
+    return Material(
+      color: walletSurface,
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        key: ValueKey('wallet-holding-$ticker'),
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: walletLine),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          WalletLogo(ticker: ticker, color: color),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: 55,
-            height: 24,
-            child: _WalletCandleSparkline(providers: providers, ticker: ticker),
+        onTap: positionQuote == null
+            ? null
+            : () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => StockPositionDetailScreen(
+                    providers: providers,
+                    position: position,
+                    quote: positionQuote,
+                  ),
+                ),
+              ),
+        child: Container(
+          width: 92,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: walletLine),
           ),
-          Text(
-            '${positive ? '↑' : '↓'} ${formatPercent(changeBps.abs())}',
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              WalletLogo(ticker: ticker, color: color),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: 55,
+                height: 24,
+                child: _WalletCandleSparkline(
+                  providers: providers,
+                  ticker: ticker,
+                ),
+              ),
+              Text(
+                '${positive ? '↑' : '↓'} ${formatPercent(changeBps.abs())}',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -299,10 +350,14 @@ class _WalletCandleSparkline extends StatefulWidget {
 
 class _WalletCandleSparklineState extends State<_WalletCandleSparkline> {
   late Future<List<StockCandle>> _candles;
+  int? _lastPriceMinor;
+  late int _lastMarketRevision;
 
   @override
   void initState() {
     super.initState();
+    _lastPriceMinor = _currentPriceMinor();
+    _lastMarketRevision = widget.providers.marketRevision;
     _load();
     widget.providers.addListener(_onProvidersChanged);
   }
@@ -313,23 +368,42 @@ class _WalletCandleSparklineState extends State<_WalletCandleSparkline> {
     if (oldWidget.providers != widget.providers) {
       oldWidget.providers.removeListener(_onProvidersChanged);
       widget.providers.addListener(_onProvidersChanged);
+      _lastPriceMinor = _currentPriceMinor();
+      _lastMarketRevision = widget.providers.marketRevision;
     }
     if (oldWidget.providers != widget.providers ||
         oldWidget.ticker != widget.ticker) {
+      if (oldWidget.ticker != widget.ticker) {
+        _lastPriceMinor = _currentPriceMinor();
+      }
       _load();
     }
   }
 
   void _onProvidersChanged() {
-    if (!widget.providers.loading && mounted) {
-      setState(_load);
+    if (!mounted || widget.providers.loading) return;
+    final priceMinor = _currentPriceMinor();
+    final marketRevision = widget.providers.marketRevision;
+    if (priceMinor == _lastPriceMinor &&
+        marketRevision == _lastMarketRevision) {
+      return;
     }
+    _lastPriceMinor = priceMinor;
+    _lastMarketRevision = marketRevision;
+    setState(_load);
+  }
+
+  int? _currentPriceMinor() {
+    for (final quote in widget.providers.quotes) {
+      if (quote.stock.ticker == widget.ticker) return quote.priceMinor;
+    }
+    return null;
   }
 
   void _load() {
     _candles = widget.providers.api.getCandles(
       widget.ticker,
-      CandleResolution.daily,
+      CandleResolution.fiveMinutes,
     );
   }
 
@@ -361,10 +435,7 @@ class _WalletCandleSparklineState extends State<_WalletCandleSparkline> {
           child: Icon(Icons.show_chart_rounded, size: 15, color: walletMuted),
         );
       }
-      return StockCandleSparkline(
-        candles: snapshot.data ?? const [],
-        fallbackQuote: quote,
-      );
+      return StockCandleSparkline(candles: snapshot.data ?? const []);
     },
   );
 }

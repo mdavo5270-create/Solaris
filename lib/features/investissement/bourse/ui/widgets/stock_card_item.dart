@@ -166,20 +166,53 @@ class _CandleSparkline extends StatefulWidget {
 
 class _CandleSparklineState extends State<_CandleSparkline> {
   late Future<List<StockCandle>> _candles;
+  int? _lastPriceMinor;
+  late int _lastMarketRevision;
 
   @override
   void initState() {
     super.initState();
+    _lastPriceMinor = _currentPriceMinor();
+    _lastMarketRevision = widget.providers.marketRevision;
+    widget.providers.addListener(_onProvidersChanged);
     _loadCandles();
   }
 
   @override
   void didUpdateWidget(covariant _CandleSparkline oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.providers != widget.providers) {
+      oldWidget.providers.removeListener(_onProvidersChanged);
+      widget.providers.addListener(_onProvidersChanged);
+      _lastPriceMinor = _currentPriceMinor();
+      _lastMarketRevision = widget.providers.marketRevision;
+    } else if (oldWidget.ticker != widget.ticker) {
+      _lastPriceMinor = _currentPriceMinor();
+    }
     if (oldWidget.ticker != widget.ticker ||
         oldWidget.providers != widget.providers) {
       _loadCandles();
     }
+  }
+
+  int? _currentPriceMinor() {
+    for (final quote in widget.providers.quotes) {
+      if (quote.stock.ticker == widget.ticker) return quote.priceMinor;
+    }
+    return widget.quote.priceMinor;
+  }
+
+  void _onProvidersChanged() {
+    if (!mounted || widget.providers.loading) return;
+    final priceMinor = _currentPriceMinor();
+    final marketRevision = widget.providers.marketRevision;
+    if (priceMinor == _lastPriceMinor &&
+        marketRevision == _lastMarketRevision) {
+      return;
+    }
+    _lastPriceMinor = priceMinor;
+    _lastMarketRevision = marketRevision;
+    setState(_loadCandles);
   }
 
   void _loadCandles() {
@@ -187,6 +220,12 @@ class _CandleSparklineState extends State<_CandleSparkline> {
       widget.ticker,
       CandleResolution.fiveMinutes,
     );
+  }
+
+  @override
+  void dispose() {
+    widget.providers.removeListener(_onProvidersChanged);
+    super.dispose();
   }
 
   @override
@@ -199,10 +238,7 @@ class _CandleSparklineState extends State<_CandleSparkline> {
           child: Icon(Icons.error_outline, color: AppColors.muted, size: 15),
         );
       }
-      return StockCandleSparkline(
-        candles: snapshot.data ?? const [],
-        fallbackQuote: widget.quote,
-      );
+      return StockCandleSparkline(candles: snapshot.data ?? const []);
     },
   );
 }
