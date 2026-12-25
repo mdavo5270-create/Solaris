@@ -47,45 +47,12 @@ class _BourseModuleState extends State<BourseModule> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active != widget.active && _providers != null) {
       if (widget.active) {
-        _refreshAccountsOnActivate(_providers!, _walletController!);
-        // Pas de ticker tant que le rattrapage n'est pas terminé.
-        if (!_providers!.isCatchingUp) _startTicker(_providers!);
+        // Recalcule le temps écoulé même si le module est resté monté dans
+        // l'IndexedStack pendant que l'application était en arrière-plan.
+        unawaited(_catchUp(_providers!, _walletController!));
       } else {
         _ticker?.stop();
       }
-    }
-  }
-
-  Future<void> _refreshAccountsOnActivate(
-    StocksProviders providers,
-    WalletController walletController,
-  ) async {
-    // La fin du rattrapage rafraîchira elle-même les comptes.
-    if (providers.isCatchingUp) return;
-    try {
-      await providers.refresh();
-      if (!walletController.initialized) {
-        await walletController.initialize(
-          portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
-        );
-      } else {
-        await walletController.updateFortune(
-          checkingCashMinor: providers.checkingCashMinor,
-          stocksCashMinor: providers.stocksCashMinor,
-          portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
-        );
-      }
-    } catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'Solaris investment balance refresh',
-          context: ErrorDescription(
-            'while refreshing the account after returning to Bourse',
-          ),
-        ),
-      );
     }
   }
 

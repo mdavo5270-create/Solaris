@@ -177,6 +177,70 @@ void main() {
     await tester.pumpWidget(const SizedBox()); // arrête le ticker
   });
 
+  testWidgets(
+    'retour après absence : rattrapage immédiat et ordres verrouillés',
+    (tester) async {
+      final api = _Api();
+      final providers = StocksProviders(api)
+        ..quotes = [_quote]
+        ..positions = [_position]
+        ..stocksCashMinor = 1000000;
+      final wallet = _Wallet();
+      addTearDown(providers.dispose);
+      addTearDown(wallet.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BourseModule(
+            providers: providers,
+            walletController: wallet,
+            initialTabIndex: 1,
+            active: false,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(BourseHubScreen), findsOneWidget);
+      expect(find.text(_banner), findsNothing);
+      expect(providers.isCatchingUp, isFalse);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BourseModule(
+            providers: providers,
+            walletController: wallet,
+            initialTabIndex: 1,
+            active: true,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(providers.isCatchingUp, isTrue);
+      expect(find.text(_banner), findsOneWidget);
+      await tester.tap(find.text('TEST').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(StockDetailScreen), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Acheter'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(_onPressed(tester, 'Acheter'), isNull);
+
+      api.catchUp.complete(360);
+      await tester.pump();
+      await tester.pump();
+
+      expect(providers.isCatchingUp, isFalse);
+      expect(find.text(_banner), findsNothing);
+      expect(_onPressed(tester, 'Acheter'), isNotNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('module retiré pendant le rattrapage', (tester) async {
     final api = _Api();
     final providers = _providers(api);
