@@ -5,6 +5,7 @@ import '../../../../../core/widgets/mobile_page_frame.dart';
 import '../../../../wallet/state/wallet_controller.dart';
 import '../../../../wallet/ui/wallet_module.dart';
 import '../../application/stocks_providers.dart';
+import '../widgets/market_sync_banner.dart';
 import 'my_portfolio_screen.dart';
 import 'stock_market_screen.dart';
 
@@ -48,6 +49,8 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
   }
 
   Future<void> _refreshFortune() async {
+    // Jamais de recalcul des cartes sur des prix anciens.
+    if (widget.providers.isCatchingUp) return;
     if (!widget.walletController.initialized) return;
     try {
       await widget.walletController.updateFortune(
@@ -204,25 +207,33 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
                     ),
                 ],
               ),
-        body: IndexedStack(
-          index: _destination.index,
+        body: Column(
           children: [
-            WalletModule(
-              controller: widget.walletController,
-              providers: widget.providers,
-              onOpenMarket: () => _selectDestination(_BourseDestination.market),
-              onOpenPortfolio: () =>
-                  _selectDestination(_BourseDestination.portfolio),
-            ),
-            StockMarketScreen(
-              providers: widget.providers,
-              sector: _sector,
-              sort: _sort,
-              active: _destination == _BourseDestination.market,
-            ),
-            MyPortfolioScreen(
-              providers: widget.providers,
-              active: _destination == _BourseDestination.portfolio,
+            MarketSyncBanner(providers: widget.providers),
+            Expanded(
+              child: IndexedStack(
+                index: _destination.index,
+                children: [
+                  WalletModule(
+                    controller: widget.walletController,
+                    providers: widget.providers,
+                    onOpenMarket: () =>
+                        _selectDestination(_BourseDestination.market),
+                    onOpenPortfolio: () =>
+                        _selectDestination(_BourseDestination.portfolio),
+                  ),
+                  StockMarketScreen(
+                    providers: widget.providers,
+                    sector: _sector,
+                    sort: _sort,
+                    active: _destination == _BourseDestination.market,
+                  ),
+                  MyPortfolioScreen(
+                    providers: widget.providers,
+                    active: _destination == _BourseDestination.portfolio,
+                  ),
+                ],
+              ),
             ),
           ],
         ),

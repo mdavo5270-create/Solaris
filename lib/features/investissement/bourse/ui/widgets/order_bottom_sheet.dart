@@ -8,6 +8,7 @@ import '../../application/stocks_providers.dart';
 import '../../catalog/stock_definition.dart';
 import '../../contracts/stocks_api.dart';
 import '../../rules/execution/fill_calculator.dart';
+import 'market_sync_banner.dart';
 
 class OrderBottomSheet extends StatefulWidget {
   const OrderBottomSheet({
@@ -70,7 +71,12 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.providers,
+    builder: (context, _) => _buildSheet(context),
+  );
+
+  Widget _buildSheet(BuildContext context) {
     final quote = widget.providers.quotes.firstWhere(
       (item) => item.stock.ticker == widget.stock.ticker,
     );
@@ -127,6 +133,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                 ),
               ),
               const SizedBox(height: 6),
+              MarketSyncBanner(providers: widget.providers),
               Text(formatLira(quote.priceMinor)),
               if (isBuy) ...[
                 const SizedBox(height: 12),
@@ -252,7 +259,9 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                         : AppColors.negative,
                     foregroundColor: Colors.black,
                   ),
-                  onPressed: inputValid ? _submit : null,
+                  onPressed: inputValid && !widget.providers.isCatchingUp
+                      ? _submit
+                      : null,
                   child: Text(
                     isBuy ? 'Confirmer l’achat' : 'Confirmer la vente',
                   ),
@@ -315,5 +324,6 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
       'Le flottant disponible ne permet pas cet achat.',
     OrderResult.invalidQuantity =>
       'Saisissez une quantité ou un montant valide.',
+    OrderResult.marketUpdating => 'Mise à jour des prix en cours.',
   };
 }

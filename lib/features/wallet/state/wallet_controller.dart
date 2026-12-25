@@ -30,7 +30,14 @@ class WalletController extends ChangeNotifier {
   BigInt get fortuneMinor => _fortuneMinor;
   bool get initialized => _initialized;
 
-  Future<void> initialize({BigInt? portfolioMarketValueMinor}) async {
+  /// Avec [persistCardState] à faux, les cartes enregistrées sont reprises
+  /// telles quelles : des prix anciens ne doivent ni débloquer ni retirer une
+  /// carte (elle fixe le plafond des dividendes). [updateFortune] les
+  /// recalculera ensuite.
+  Future<void> initialize({
+    BigInt? portfolioMarketValueMinor,
+    bool persistCardState = true,
+  }) async {
     if (_initialized) return;
 
     final profile = await _accounts.getProfile();
@@ -58,7 +65,9 @@ class WalletController extends ChangeNotifier {
         .split(',')
         .where((id) => id.isNotEmpty)
         .toSet();
-    final eligibleUnlocks = _eligibleCards(_fortuneMinor);
+    final eligibleUnlocks = persistCardState
+        ? _eligibleCards(_fortuneMinor)
+        : {'base', ...storedUnlocks};
     final savedActiveCardId = profile['active_card_id'] as String? ?? 'base';
     _unlockedCardIds = eligibleUnlocks;
     _activeCardId = eligibleUnlocks.contains(savedActiveCardId)
