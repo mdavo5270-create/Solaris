@@ -31,8 +31,43 @@
 
   <title>solaris</title>
   <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#000000">
+  <style>
+    html, body { margin: 0; background: #000000; }
+    #solaris-splash {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column; gap: 20px;
+      align-items: center; justify-content: center;
+      background: #000000; color: #FFC533;
+      font: 600 26px system-ui, -apple-system, "Segoe UI", sans-serif;
+      letter-spacing: 0.3em; text-indent: 0.3em;
+      transition: opacity 0.25s;
+    }
+    #solaris-splash i {
+      width: 30px; height: 30px; border-radius: 50%;
+      border: 3px solid rgba(255, 197, 51, 0.2); border-top-color: #FFC533;
+      animation: solaris-spin 0.9s linear infinite;
+    }
+    #solaris-splash.hidden { opacity: 0; pointer-events: none; }
+    @keyframes solaris-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      #solaris-splash i { animation: none; }
+    }
+  </style>
 </head>
 <body>
+  <div id="solaris-splash" role="status" aria-label="Chargement de Solaris">
+    <span>Solaris</span>
+    <i aria-hidden="true"></i>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('solaris-splash');
+      if (!splash) return;
+      splash.classList.add('hidden');
+      setTimeout(function () { splash.remove(); }, 300);
+    }, { once: true });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

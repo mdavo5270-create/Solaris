@@ -9,7 +9,12 @@ class StocksApiImpl implements StocksApi {
   StocksApiImpl(
     this.repository, {
     StockMarketConfig config = const StockMarketConfig(),
-  }) : orderService = OrderService(repository, config: config);
+    bool Function()? isCatchingUp,
+  }) : orderService = OrderService(
+         repository,
+         config: config,
+         isCatchingUp: isCatchingUp,
+       );
 
   final StocksRepository repository;
   final OrderService orderService;

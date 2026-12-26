@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_theme.dart';
 import '../../application/stocks_providers.dart';
 import '../../contracts/stocks_api.dart';
+import '../widgets/market_sync_banner.dart';
 import '../widgets/stock_card_item.dart';
 import 'stock_detail_screen.dart';
 
@@ -140,7 +141,12 @@ class _MyPortfolioScreenState extends State<MyPortfolioScreen> {
           icon: const Icon(Icons.arrow_back_rounded),
         ),
       ),
-      body: content,
+      body: Column(
+        children: [
+          MarketSyncBanner(providers: widget.providers),
+          Expanded(child: content),
+        ],
+      ),
     );
   }
 }

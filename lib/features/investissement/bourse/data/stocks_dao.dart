@@ -153,7 +153,6 @@ class StocksDao {
         updatedAt: nextTickAt.millisecondsSinceEpoch,
       );
       await txn.update('game_profile', {
-        'current_tick': currentTick + advancedTicks,
         'last_tick_at': nextTickAt.millisecondsSinceEpoch,
       }, where: 'id = 1');
     });
@@ -680,21 +679,60 @@ GROUP BY candle.ticker
     ];
     for (final period in periods) {
       if (timeframes != null && !timeframes.contains(period.name)) continue;
-      final existing = await txn.query(
-        'stock_candles',
-        columns: const ['bucket_start_tick'],
-        where: 'ticker = ? AND timeframe = ?',
-        whereArgs: [stock.ticker, period.name],
-        limit: 1,
-      );
-      if (existing.isNotEmpty) continue;
+      // Intervalle à générer, du plus ancien au plus récent.
+      var count = period.count;
+      var endBucket = 1 - period.ticks;
+      int? anchorMinor;
+      if (period.name == '5m') {
+        final existing = await txn.query(
+          'stock_candles',
+          columns: const ['bucket_start_tick'],
+          where: 'ticker = ? AND timeframe = ?',
+          whereArgs: [stock.ticker, period.name],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) continue;
+      } else {
+        // Le rattrapage crée des bougies récentes : on complète donc tout ce
+        // qui manque avant la plus ancienne, sans jamais la réécrire.
+        final earliest = await txn.query(
+          'stock_candles',
+          columns: const ['bucket_start_tick', 'open_minor'],
+          where: 'ticker = ? AND timeframe = ?',
+          whereArgs: [stock.ticker, period.name],
+          orderBy: 'bucket_start_tick ASC',
+          limit: 1,
+        );
+        if (earliest.isNotEmpty) {
+          final retention = period.name == '1h'
+              ? config.retention1h
+              : config.retention1d;
+          final target = count < retention ? count : retention;
+          final profile = await txn.query(
+            'game_profile',
+            columns: const ['current_tick'],
+            where: 'id = 1',
+          );
+          final oldestWanted =
+              _bucketStart(
+                profile.single['current_tick'] as int,
+                period.ticks,
+              ) -
+              (target - 1) * period.ticks;
+          final first = earliest.single['bucket_start_tick'] as int;
+          count = (first - oldestWanted) ~/ period.ticks;
+          if (count <= 0) continue;
+          endBucket = first - period.ticks;
+          anchorMinor = earliest.single['open_minor'] as int;
+        }
+      }
 
       final rows = <Map<String, Object?>>[];
       var previousClose = stock.initialPriceMinor;
       final pipeline = PricePipeline(config: config);
       final prices = <int>[previousClose];
-      for (var index = 0; index < period.count; index++) {
-        final bucketStart = 1 - (period.count - index) * period.ticks;
+      for (var index = 0; index < count; index++) {
+        final bucketStart = endBucket - (count - 1 - index) * period.ticks;
         final tick = bucketStart + period.ticks - 1;
         final close = pipeline.nextPrice(
           stock: stock,
@@ -717,31 +755,28 @@ GROUP BY candle.ticker
         previousClose = close;
       }
       final divisor = BigInt.from(prices.last);
+      final scaled = BigInt.from(anchorMinor ?? stock.initialPriceMinor);
       final batch = txn.batch();
       for (final row in rows) {
-        batch.insert('stock_candles', {
-          ...row,
-          'open_minor':
-              (BigInt.from(row['open_minor'] as int) *
-                      BigInt.from(stock.initialPriceMinor) ~/
-                      divisor)
-                  .toInt(),
-          'high_minor':
-              (BigInt.from(row['high_minor'] as int) *
-                      BigInt.from(stock.initialPriceMinor) ~/
-                      divisor)
-                  .toInt(),
-          'low_minor':
-              (BigInt.from(row['low_minor'] as int) *
-                      BigInt.from(stock.initialPriceMinor) ~/
-                      divisor)
-                  .toInt(),
-          'close_minor':
-              (BigInt.from(row['close_minor'] as int) *
-                      BigInt.from(stock.initialPriceMinor) ~/
-                      divisor)
-                  .toInt(),
-        });
+        batch.insert(
+          'stock_candles',
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+          {
+            ...row,
+            'open_minor':
+                (BigInt.from(row['open_minor'] as int) * scaled ~/ divisor)
+                    .toInt(),
+            'high_minor':
+                (BigInt.from(row['high_minor'] as int) * scaled ~/ divisor)
+                    .toInt(),
+            'low_minor':
+                (BigInt.from(row['low_minor'] as int) * scaled ~/ divisor)
+                    .toInt(),
+            'close_minor':
+                (BigInt.from(row['close_minor'] as int) * scaled ~/ divisor)
+                    .toInt(),
+          },
+        );
       }
       await batch.commit(noResult: true);
     }
@@ -869,8 +904,12 @@ WHERE candle.timeframe = ?
     final pipeline = PricePipeline(config: config);
     const dividendSchedule = DividendSchedule();
     const exDividendAdjuster = ExDividendAdjuster();
-    const ticksPerWriteBatch = 24;
-    var batch = txn.batch();
+    // Rien n'est écrit pendant la simulation : tout est accumulé ici puis
+    // validé en un seul batch.
+    final touchedCandles = <String, _CandleWrite>{};
+    final createdEntitlements = <String>{};
+    final paidStoredEntitlements = <_DividendEntitlement>[];
+    final dividendRows = <Map<String, Object?>>[];
     var dividendTotal = 0;
     final stocksBalanceRows = await txn.query(
       'bank_accounts',
@@ -882,7 +921,8 @@ WHERE candle.timeframe = ?
     if (stocksBalanceRows.isEmpty) {
       throw StateError('Le Compte Titres est introuvable pendant le marché.');
     }
-    var stocksBalanceMinor = stocksBalanceRows.single['balance_minor']! as int;
+    final stocksBalanceMinor =
+        stocksBalanceRows.single['balance_minor']! as int;
     final profileRows = await txn.query(
       'game_profile',
       columns: const ['active_card_id'],
@@ -896,6 +936,9 @@ WHERE candle.timeframe = ?
     );
     for (var offset = 1; offset <= ticks; offset++) {
       final tick = currentTick + offset;
+      // Sur le web, le calcul tourne sur le fil de l'interface : on lui rend la
+      // main régulièrement. La transaction reste ouverte.
+      if (offset % 24 == 0) await Future<void>.delayed(Duration.zero);
       for (final stock in catalog) {
         final state = states[stock.ticker];
         if (state == null) {
@@ -924,14 +967,9 @@ WHERE candle.timeframe = ?
                 shares: shares,
                 perShareMinor: perShareMinor,
               );
-              entitlements[_entitlementKey(stock.ticker, tick + 1)] =
-                  entitlement;
-              batch.insert('stock_dividend_entitlements', {
-                'ticker': stock.ticker,
-                'pay_tick': tick + 1,
-                'shares': shares,
-                'per_share_minor': perShareMinor,
-              });
+              final key = _entitlementKey(stock.ticker, tick + 1);
+              entitlements[key] = entitlement;
+              createdEntitlements.add(key);
             }
           }
         }
@@ -953,18 +991,17 @@ WHERE candle.timeframe = ?
             );
             if (amountMinor > 0) {
               dividendTotal += amountMinor;
-              batch.insert('stock_dividend_ledger', {
+              dividendRows.add({
                 'ticker': stock.ticker,
                 'amount_minor': amountMinor,
                 'created_at': updatedAt,
                 'tick': tick,
               });
             }
-            batch.delete(
-              'stock_dividend_entitlements',
-              where: 'ticker = ? AND pay_tick = ?',
-              whereArgs: [stock.ticker, tick],
-            );
+            // Un droit né puis payé pendant ce rejeu n'a jamais été stocké.
+            if (!createdEntitlements.remove(key)) {
+              paidStoredEntitlements.add(entitlement);
+            }
           }
         }
         if (dividendSchedule.isPaymentTick(tick) &&
@@ -983,20 +1020,9 @@ WHERE candle.timeframe = ?
           }
         }
         state.priceMinor = newPrice;
-        batch.update(
-          'market_state',
-          {
-            'price_minor': newPrice,
-            'tick': tick,
-            'seed': worldSeed,
-            'updated_at': updatedAt,
-          },
-          where: 'ticker = ?',
-          whereArgs: [stock.ticker],
-        );
         for (final resolution in _resolutions) {
           _updateCandle(
-            batch: batch,
+            touched: touchedCandles,
             candles: candles,
             stock: stock,
             resolution: resolution,
@@ -1008,26 +1034,74 @@ WHERE candle.timeframe = ?
           );
         }
       }
-      final isBatchComplete =
-          offset % ticksPerWriteBatch == 0 || offset == ticks;
-      if (isBatchComplete) {
-        if (dividendTotal > 0) {
-          batch.rawUpdate(
-            'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-            [dividendTotal, DatabaseConstants.accountStocks],
-          );
-        }
-        await batch.commit(noResult: true);
-        stocksBalanceMinor += dividendTotal;
-        if (offset < ticks) {
-          batch = txn.batch();
-          dividendTotal = 0;
-        }
-      }
     }
 
+    final batch = txn.batch();
     final newCurrentTick = currentTick + ticks;
-    await txn.update('game_profile', {
+    for (final stock in catalog) {
+      batch.update(
+        'market_state',
+        {
+          'price_minor': states[stock.ticker]!.priceMinor,
+          'tick': newCurrentTick,
+          'seed': worldSeed,
+          'updated_at': updatedAt,
+        },
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+    }
+    for (final write in touchedCandles.values) {
+      final candle = write.candle;
+      final values = <String, Object?>{
+        'high_minor': candle.highMinor,
+        'low_minor': candle.lowMinor,
+        'close_minor': candle.closeMinor,
+        'volume': candle.volume,
+      };
+      if (write.isNew) {
+        batch.insert('stock_candles', {
+          'ticker': write.ticker,
+          'timeframe': write.timeframe,
+          'bucket_start_tick': candle.bucketStartTick,
+          'open_minor': candle.openMinor,
+          ...values,
+        });
+      } else {
+        batch.update(
+          'stock_candles',
+          values,
+          where: 'ticker = ? AND timeframe = ? AND bucket_start_tick = ?',
+          whereArgs: [write.ticker, write.timeframe, candle.bucketStartTick],
+        );
+      }
+    }
+    for (final row in dividendRows) {
+      batch.insert('stock_dividend_ledger', row);
+    }
+    for (final paid in paidStoredEntitlements) {
+      batch.delete(
+        'stock_dividend_entitlements',
+        where: 'ticker = ? AND pay_tick = ?',
+        whereArgs: [paid.ticker, paid.payTick],
+      );
+    }
+    for (final key in createdEntitlements) {
+      final entitlement = entitlements[key]!;
+      batch.insert('stock_dividend_entitlements', {
+        'ticker': entitlement.ticker,
+        'pay_tick': entitlement.payTick,
+        'shares': entitlement.shares,
+        'per_share_minor': entitlement.perShareMinor,
+      });
+    }
+    if (dividendTotal > 0) {
+      batch.rawUpdate(
+        'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
+        [dividendTotal, DatabaseConstants.accountStocks],
+      );
+    }
+    batch.update('game_profile', {
       'current_tick': newCurrentTick,
     }, where: 'id = 1');
     for (final resolution in _resolutions) {
@@ -1035,16 +1109,17 @@ WHERE candle.timeframe = ?
       final bucketStart = _bucketStart(newCurrentTick, periodTicks);
       final oldestRetained =
           bucketStart - (_retention(config, resolution) - 1) * periodTicks;
-      await txn.delete(
+      batch.delete(
         'stock_candles',
         where: 'timeframe = ? AND bucket_start_tick < ?',
         whereArgs: [resolution.name, oldestRetained],
       );
     }
+    await batch.commit(noResult: true);
   }
 
   void _updateCandle({
-    required Batch batch,
+    required Map<String, _CandleWrite> touched,
     required Map<String, _CandleState> candles,
     required StockDefinition stock,
     required _CandleResolution resolution,
@@ -1094,16 +1169,12 @@ WHERE candle.timeframe = ?
         volume: volume < BigInt.one ? 1 : volume.toInt(),
       );
       candles[key] = candle;
-      batch.insert('stock_candles', {
-        'ticker': stock.ticker,
-        'timeframe': resolution.name,
-        'bucket_start_tick': bucketStart,
-        'open_minor': candle.openMinor,
-        'high_minor': candle.highMinor,
-        'low_minor': candle.lowMinor,
-        'close_minor': candle.closeMinor,
-        'volume': candle.volume,
-      });
+      touched['$key|$bucketStart'] = _CandleWrite(
+        ticker: stock.ticker,
+        timeframe: resolution.name,
+        candle: candle,
+        isNew: true,
+      );
       return;
     }
 
@@ -1130,16 +1201,15 @@ WHERE candle.timeframe = ?
         (BigInt.from(candle.volume) +
                 (volume < BigInt.one ? BigInt.one : volume))
             .toInt();
-    batch.update(
-      'stock_candles',
-      {
-        'high_minor': candle.highMinor,
-        'low_minor': candle.lowMinor,
-        'close_minor': candle.closeMinor,
-        'volume': candle.volume,
-      },
-      where: 'ticker = ? AND timeframe = ? AND bucket_start_tick = ?',
-      whereArgs: [stock.ticker, resolution.name, bucketStart],
+    final existing = candle;
+    touched.putIfAbsent(
+      '$key|$bucketStart',
+      () => _CandleWrite(
+        ticker: stock.ticker,
+        timeframe: resolution.name,
+        candle: existing,
+        isNew: false,
+      ),
     );
   }
 
@@ -1286,6 +1356,20 @@ class _CandleState {
   int lowMinor;
   int closeMinor;
   int volume;
+}
+
+class _CandleWrite {
+  const _CandleWrite({
+    required this.ticker,
+    required this.timeframe,
+    required this.candle,
+    required this.isNew,
+  });
+
+  final String ticker;
+  final String timeframe;
+  final _CandleState candle;
+  final bool isNew;
 }
 
 class _DividendEntitlement {

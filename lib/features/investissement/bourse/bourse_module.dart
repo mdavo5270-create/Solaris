@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/engine/game_ticker.dart';
@@ -45,42 +47,12 @@ class _BourseModuleState extends State<BourseModule> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active != widget.active && _providers != null) {
       if (widget.active) {
-        _refreshAccountsOnActivate(_providers!, _walletController!);
-        _startTicker(_providers!);
+        // Recalcule le temps écoulé même si le module est resté monté dans
+        // l'IndexedStack pendant que l'application était en arrière-plan.
+        unawaited(_catchUp(_providers!, _walletController!));
       } else {
         _ticker?.stop();
       }
-    }
-  }
-
-  Future<void> _refreshAccountsOnActivate(
-    StocksProviders providers,
-    WalletController walletController,
-  ) async {
-    try {
-      await providers.refresh();
-      if (!walletController.initialized) {
-        await walletController.initialize(
-          portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
-        );
-      } else {
-        await walletController.updateFortune(
-          checkingCashMinor: providers.checkingCashMinor,
-          stocksCashMinor: providers.stocksCashMinor,
-          portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
-        );
-      }
-    } catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'Solaris investment balance refresh',
-          context: ErrorDescription(
-            'while refreshing the account after returning to Bourse',
-          ),
-        ),
-      );
     }
   }
 
@@ -93,11 +65,13 @@ class _BourseModuleState extends State<BourseModule> {
       }
       providers = widget.providers ?? await StocksModuleLoader().load();
       walletController = widget.walletController ?? WalletController();
+      final stale = providers.isCatchingUp;
       if (!walletController.initialized) {
         await walletController.initialize(
           portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
+          persistCardState: !stale,
         );
-      } else {
+      } else if (!stale) {
         await walletController.updateFortune(
           checkingCashMinor: providers.checkingCashMinor,
           stocksCashMinor: providers.stocksCashMinor,
@@ -115,10 +89,41 @@ class _BourseModuleState extends State<BourseModule> {
         _providers = providers;
         _walletController = walletController;
       });
-      if (widget.active) _startTicker(providers);
+      if (providers.isCatchingUp) {
+        // Appelé avant le premier rendu : la transaction est réservée avant
+        // toute lecture des graphiques et toute action du joueur.
+        unawaited(_catchUp(providers, walletController));
+      } else if (widget.active) {
+        _startTicker(providers);
+      }
     } catch (error) {
       if (widget.providers == null) providers?.dispose();
       if (widget.walletController == null) walletController?.dispose();
+      if (mounted) setState(() => _initializationError = error);
+    }
+  }
+
+  Future<void> _catchUp(
+    StocksProviders providers,
+    WalletController walletController,
+  ) async {
+    try {
+      await providers.catchUp();
+      if (!mounted) return;
+      await walletController.updateFortune(
+        checkingCashMinor: providers.checkingCashMinor,
+        stocksCashMinor: providers.stocksCashMinor,
+        portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
+      );
+      if (mounted && widget.active) _startTicker(providers);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Solaris offline market catch-up',
+        ),
+      );
       if (mounted) setState(() => _initializationError = error);
     }
   }

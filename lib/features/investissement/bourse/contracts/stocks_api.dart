@@ -8,6 +8,7 @@ enum OrderResult {
   insufficientShares,
   insufficientAvailableShares,
   invalidQuantity,
+  marketUpdating,
 }
 
 enum CandleResolution { fiveMinutes, hourly, daily }

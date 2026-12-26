@@ -1,4 +1,3 @@
-import '../application/offline_catchup_service.dart';
 import '../application/stock_market_config_loader.dart';
 import '../application/stocks_api_impl.dart';
 import '../application/stocks_providers.dart';
@@ -13,14 +12,17 @@ class StocksModuleLoader {
     final config = await const StockMarketConfigLoader().load();
     final repository = StocksRepositoryImpl(catalog: catalog, config: config);
     await repository.initializeMarket(config);
-    final providers = StocksProviders(
-      StocksApiImpl(repository, config: config),
+    // Derniers prix connus uniquement : le rattrapage est lancé par le module
+    // une fois l'écran prêt à s'afficher.
+    late final StocksProviders providers;
+    providers = StocksProviders(
+      StocksApiImpl(
+        repository,
+        config: config,
+        isCatchingUp: () => providers.isCatchingUp,
+      ),
+      catchUpPending: true,
     );
-    final catchup = OfflineCatchupService(
-      repository: repository,
-      config: config,
-    );
-    await catchup.catchUp(catalog);
     await providers.refresh();
     return providers;
   }

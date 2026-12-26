@@ -6,6 +6,7 @@ import '../../../../../core/widgets/mobile_page_frame.dart';
 import '../../application/stocks_providers.dart';
 import '../../catalog/stock_definition.dart';
 import '../../contracts/stocks_api.dart';
+import '../widgets/market_sync_banner.dart';
 import '../widgets/order_bottom_sheet.dart';
 import '../widgets/price_candle_chart.dart';
 import '../widgets/stock_chart_data.dart';
@@ -79,155 +80,170 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
             ),
           ],
         ),
-        body: ListView(
-          padding: EdgeInsets.zero,
+        body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 15),
-              child: _StockIntro(
-                stock: stock,
-                priceMinor: quote.priceMinor,
-                previousCloseMinor: previousClose,
-              ),
-            ),
-            _DailyRangeLabels(
-              providers: widget.providers,
-              ticker: stock.ticker,
-              period: _period,
-            ),
-            _HistoricalChart(
-              providers: widget.providers,
-              ticker: stock.ticker,
-              period: _period,
-              height: 204,
-            ),
-            ColoredBox(
-              color: AppColors.surface,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                child: Row(
-                  children: [
-                    for (final period in _periods)
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => setState(() => _period = period),
-                          style: TextButton.styleFrom(
-                            foregroundColor: _period == period
-                                ? Colors.black
-                                : AppColors.muted,
-                            backgroundColor: _period == period
-                                ? AppColors.gold
-                                : Colors.transparent,
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: Text(
-                            period.label,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                    IconButton(
-                      tooltip: 'Réglages du graphique',
-                      onPressed: () => _showChartSettings(context),
-                      icon: const Icon(Icons.tune_rounded),
-                      color: AppColors.gold,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-              child: Column(
+            MarketSyncBanner(providers: widget.providers),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
                 children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 22,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 15),
+                    child: _StockIntro(
+                      stock: stock,
+                      priceMinor: quote.priceMinor,
+                      previousCloseMinor: previousClose,
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(22),
+                  ),
+                  _DailyRangeLabels(
+                    providers: widget.providers,
+                    ticker: stock.ticker,
+                    period: _period,
+                  ),
+                  _HistoricalChart(
+                    providers: widget.providers,
+                    ticker: stock.ticker,
+                    period: _period,
+                    height: 204,
+                  ),
+                  ColoredBox(
+                    color: AppColors.surface,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                      child: Row(
+                        children: [
+                          for (final period in _periods)
+                            Expanded(
+                              child: TextButton(
+                                onPressed: () =>
+                                    setState(() => _period = period),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: _period == period
+                                      ? Colors.black
+                                      : AppColors.muted,
+                                  backgroundColor: _period == period
+                                      ? AppColors.gold
+                                      : Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 7,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: Text(
+                                  period.label,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          IconButton(
+                            tooltip: 'Réglages du graphique',
+                            onPressed: () => _showChartSettings(context),
+                            icon: const Icon(Icons.tune_rounded),
+                            color: AppColors.gold,
+                          ),
+                        ],
+                      ),
                     ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
                     child: Column(
                       children: [
-                        Text(
-                          formatLira(quote.priceMinor),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 36,
-                            fontWeight: FontWeight.w800,
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 22,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                formatLira(quote.priceMinor),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${positive ? '↑' : '↓'} ${formatLira(changeMinor.abs())} (${formatPercent(quote.change24hBps.abs())})  Dernière clôture',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: color, fontSize: 14),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${positive ? '↑' : '↓'} ${formatLira(changeMinor.abs())} (${formatPercent(quote.change24hBps.abs())})  Dernière clôture',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: color, fontSize: 14),
+                        const SizedBox(height: 12),
+                        _InfoCard(
+                          title: 'L’entreprise',
+                          rows: [
+                            (
+                              'Capitalisation',
+                              formatLira(stock.totalShares * quote.priceMinor),
+                            ),
+                            (
+                              'Actions disponibles',
+                              _formatCount(quote.availableShares),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _MetricCard(
+                                label: 'Rendement du dividende (période)',
+                                value: formatPercent(stock.dividendYieldBps),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _MetricCard(
+                                label: 'Cours de l’action',
+                                value: formatLira(quote.priceMinor),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 54,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.gold,
+                              foregroundColor: Colors.black,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            onPressed: widget.providers.isCatchingUp
+                                ? null
+                                : () => _openOrder(
+                                    context,
+                                    widget.providers,
+                                    stock,
+                                    OrderSide.buy,
+                                  ),
+                            child: const Text(
+                              'Acheter',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _InfoCard(
-                    title: 'L’entreprise',
-                    rows: [
-                      (
-                        'Capitalisation',
-                        formatLira(stock.totalShares * quote.priceMinor),
-                      ),
-                      (
-                        'Actions disponibles',
-                        _formatCount(quote.availableShares),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MetricCard(
-                          label: 'Rendement du dividende (période)',
-                          value: formatPercent(stock.dividendYieldBps),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _MetricCard(
-                          label: 'Cours de l’action',
-                          value: formatLira(quote.priceMinor),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.gold,
-                        foregroundColor: Colors.black,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: () => _openOrder(
-                        context,
-                        widget.providers,
-                        stock,
-                        OrderSide.buy,
-                      ),
-                      child: const Text(
-                        'Acheter',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
                     ),
                   ),
                 ],
@@ -394,172 +410,190 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
             ),
           ],
         ),
-        body: ListView(
-          padding: EdgeInsets.zero,
+        body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 15),
-              child: _StockIntro(
-                stock: stock,
-                priceMinor: quote.priceMinor,
-                previousCloseMinor: quote.priceMinor - changeMinor,
-              ),
-            ),
-            _DailyRangeLabels(
-              providers: widget.providers,
-              ticker: stock.ticker,
-              period: _period,
-            ),
-            _HistoricalChart(
-              providers: widget.providers,
-              ticker: stock.ticker,
-              period: _period,
-              height: 204,
-            ),
-            ColoredBox(
-              color: AppColors.surface,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                child: Row(
-                  children: [
-                    for (final period in _periods)
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => setState(() => _period = period),
-                          style: TextButton.styleFrom(
-                            foregroundColor: _period == period
-                                ? Colors.black
-                                : AppColors.muted,
-                            backgroundColor: _period == period
-                                ? AppColors.gold
-                                : Colors.transparent,
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: Text(
-                            period.label,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                    IconButton(
-                      tooltip: 'Réglages',
-                      onPressed: () => _showChartSettings(context),
-                      icon: const Icon(Icons.tune_rounded),
-                      color: AppColors.gold,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-              child: Column(
+            MarketSyncBanner(providers: widget.providers),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
                 children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 22,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 15),
+                    child: _StockIntro(
+                      stock: stock,
+                      priceMinor: quote.priceMinor,
+                      previousCloseMinor: quote.priceMinor - changeMinor,
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(22),
+                  ),
+                  _DailyRangeLabels(
+                    providers: widget.providers,
+                    ticker: stock.ticker,
+                    period: _period,
+                  ),
+                  _HistoricalChart(
+                    providers: widget.providers,
+                    ticker: stock.ticker,
+                    period: _period,
+                    height: 204,
+                  ),
+                  ColoredBox(
+                    color: AppColors.surface,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                      child: Row(
+                        children: [
+                          for (final period in _periods)
+                            Expanded(
+                              child: TextButton(
+                                onPressed: () =>
+                                    setState(() => _period = period),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: _period == period
+                                      ? Colors.black
+                                      : AppColors.muted,
+                                  backgroundColor: _period == period
+                                      ? AppColors.gold
+                                      : Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 7,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: Text(
+                                  period.label,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          IconButton(
+                            tooltip: 'Réglages',
+                            onPressed: () => _showChartSettings(context),
+                            icon: const Icon(Icons.tune_rounded),
+                            color: AppColors.gold,
+                          ),
+                        ],
+                      ),
                     ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
                     child: Column(
                       children: [
-                        Text(
-                          formatLira(quote.priceMinor),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 36,
-                            fontWeight: FontWeight.w800,
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 22,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                formatLira(quote.priceMinor),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${quote.change24hBps >= 0 ? '↑' : '↓'} ${formatLira(changeMinor.abs())} (${formatPercent(quote.change24hBps.abs())})  Dernière clôture',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: quote.change24hBps >= 0
+                                      ? AppColors.positive
+                                      : AppColors.negative,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${quote.change24hBps >= 0 ? '↑' : '↓'} ${formatLira(changeMinor.abs())} (${formatPercent(quote.change24hBps.abs())})  Dernière clôture',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: quote.change24hBps >= 0
-                                ? AppColors.positive
-                                : AppColors.negative,
-                            fontSize: 14,
+                        const SizedBox(height: 12),
+                        _InfoCard(
+                          title: 'Détail',
+                          rows: [
+                            ('Coût total', formatLira(costMinor)),
+                            (
+                              'Plus-value',
+                              '${gainMinor >= 0 ? '+' : '−'}${formatLira(gainMinor.abs())} (${formatPercent(gainPercentBps)})',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _InfoCard(
+                          title: 'Ma part dans l’entreprise',
+                          rows: [
+                            (
+                              'Nombre d’actions détenues',
+                              _formatCount(position.quantity),
+                            ),
+                            (
+                              'Part de l’entreprise',
+                              stock.totalShares == 0
+                                  ? '0,00%'
+                                  : formatPercent(
+                                      position.quantity *
+                                          1000000 ~/
+                                          stock.totalShares,
+                                      decimalPlaces: 4,
+                                    ),
+                            ),
+                            (
+                              'Nombre total d’actions',
+                              _formatCount(stock.totalShares),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _MetricCard(
+                                label: 'Rendement du dividende (période)',
+                                value: formatPercent(stock.dividendYieldBps),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _MetricCard(
+                                label: 'Cours de l’action',
+                                value: formatLira(quote.priceMinor),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.negative,
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          onPressed: widget.providers.isCatchingUp
+                              ? null
+                              : () => _openPositionOrder(
+                                  context,
+                                  position,
+                                  OrderSide.sell,
+                                ),
+                          child: const Text(
+                            'Vendre',
+                            style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _InfoCard(
-                    title: 'Détail',
-                    rows: [
-                      ('Coût total', formatLira(costMinor)),
-                      (
-                        'Plus-value',
-                        '${gainMinor >= 0 ? '+' : '−'}${formatLira(gainMinor.abs())} (${formatPercent(gainPercentBps)})',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _InfoCard(
-                    title: 'Ma part dans l’entreprise',
-                    rows: [
-                      (
-                        'Nombre d’actions détenues',
-                        _formatCount(position.quantity),
-                      ),
-                      (
-                        'Part de l’entreprise',
-                        stock.totalShares == 0
-                            ? '0,00%'
-                            : formatPercent(
-                                position.quantity *
-                                    1000000 ~/
-                                    stock.totalShares,
-                                decimalPlaces: 4,
-                              ),
-                      ),
-                      (
-                        'Nombre total d’actions',
-                        _formatCount(stock.totalShares),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MetricCard(
-                          label: 'Rendement du dividende (période)',
-                          value: formatPercent(stock.dividendYieldBps),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _MetricCard(
-                          label: 'Cours de l’action',
-                          value: formatLira(quote.priceMinor),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.negative,
-                      foregroundColor: Colors.black,
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    onPressed: () =>
-                        _openPositionOrder(context, position, OrderSide.sell),
-                    child: const Text(
-                      'Vendre',
-                      style: TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
                 ],
