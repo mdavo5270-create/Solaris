@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/mobile_page_frame.dart';
+import 'data/business_repository.dart';
+import 'ui/business_controller.dart';
+import 'ui/screens/business_home_screen.dart';
+
+/// Point d’entrée de l’onglet Business. La navigation est interne pour que la
+/// barre principale reste visible.
+class BusinessModule extends StatefulWidget {
+  const BusinessModule({super.key, this.controller, this.active = true});
+
+  final BusinessController? controller;
+  final bool active;
+
+  @override
+  State<BusinessModule> createState() => _BusinessModuleState();
+}
+
+class _BusinessModuleState extends State<BusinessModule> {
+  final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  late final BusinessController _controller =
+      widget.controller ?? BusinessController(store: BusinessRepository());
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant BusinessModule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Le solde a pu changer dans un autre onglet.
+    if (widget.active && !oldWidget.active) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      await _controller.refresh();
+      if (mounted && _error != null) setState(() => _error = null);
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.controller == null) _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _controller,
+    builder: (context, child) {
+      if (_controller.snapshot != null) return child!;
+      return ColoredBox(
+        color: AppColors.background,
+        child: Center(
+          child: _error == null
+              ? const CircularProgressIndicator()
+              : FilledButton(
+                  onPressed: _refresh,
+                  child: const Text('Réessayer'),
+                ),
+        ),
+      );
+    },
+    child: MobilePageFrame(
+      // Messages (« Bientôt disponible »…) affichés au-dessus de la barre.
+      child: ScaffoldMessenger(
+        child: NavigatorPopHandler<Object?>(
+          enabled: widget.active,
+          onPopWithResult: (_) => _navigator.currentState?.maybePop(),
+          child: Navigator(
+            key: _navigator,
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => BusinessHomeScreen(controller: _controller),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
