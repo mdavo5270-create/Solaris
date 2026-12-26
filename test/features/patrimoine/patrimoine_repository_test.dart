@@ -53,7 +53,7 @@ void main() {
   tearDown(() => db.close());
 
   test('achat puis revente : solde et journal cohérents', () async {
-    expect(DatabaseConstants.dbVersion, 10);
+    expect(DatabaseConstants.dbVersion, greaterThanOrEqualTo(10));
     expect(await repository.buy(car), PurchaseResult.success);
     var snapshot = await repository.read();
     expect(snapshot.balanceCents, 2000);

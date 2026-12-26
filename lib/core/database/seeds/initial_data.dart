@@ -48,6 +48,16 @@ class InitialData {
         now: now,
       );
 
+      await _ensureAccount(
+        txn,
+        id: DatabaseConstants.accountBusiness,
+        type: 'business',
+        name: 'Compte Business',
+        defaultBalance: 0,
+        random: random,
+        now: now,
+      );
+
       final profile = await txn.query('game_profile', where: 'id = 1');
       if (profile.isEmpty) {
         await txn.insert('game_profile', {
@@ -84,24 +94,40 @@ class InitialData {
     );
     final accountNumber = rows.single['account_number'] as String;
     final createdAt = rows.single['created_at'] as int;
-    final generatedNumber = type == 'stocks'
+    final generatedNumber = accountNumber.isNotEmpty
+        ? accountNumber
+        : type == 'stocks'
         ? '${random.nextInt(100000000).toString().padLeft(8, '0')}5087'
-        : List.generate(
-            3,
-            (_) => random.nextInt(10000).toString().padLeft(4, '0'),
-          ).join();
+        : await _freeNumber(txn, random);
     await txn.update(
       'bank_accounts',
       {
         'account_type': type,
         'display_name': name,
-        'account_number': accountNumber.isEmpty
-            ? generatedNumber
-            : accountNumber,
+        'account_number': generatedNumber,
         'created_at': createdAt == 0 ? now : createdAt,
       },
       where: 'id = ?',
       whereArgs: [id],
     );
+  }
+
+  /// Numéro à 12 chiffres inutilisé. La terminaison 5087 reste réservée au
+  /// Compte Titres.
+  static Future<String> _freeNumber(Transaction txn, Random random) async {
+    while (true) {
+      final number = List.generate(
+        3,
+        (_) => random.nextInt(10000).toString().padLeft(4, '0'),
+      ).join();
+      if (number.endsWith('5087')) continue;
+      final taken = await txn.query(
+        'bank_accounts',
+        columns: const ['id'],
+        where: 'account_number = ?',
+        whereArgs: [number],
+      );
+      if (taken.isEmpty) return number;
+    }
   }
 }

@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../database/daos/account_dao.dart';
+import '../../features/business/business_module.dart';
+import '../../features/business/ui/business_controller.dart';
 import '../../features/hub/hub_module.dart';
 import '../../features/investissement/investissement_shell.dart';
 import '../../features/patrimoine/patrimoine_module.dart';
 import '../theme/app_theme.dart';
 
 class SolarisShell extends StatefulWidget {
-  const SolarisShell({super.key, this.hubAccountDao});
+  const SolarisShell({super.key, this.hubAccountDao, this.businessController});
 
   final AccountDao? hubAccountDao;
+  final BusinessController? businessController;
 
   @override
   State<SolarisShell> createState() => _SolarisShellState();
@@ -26,10 +29,9 @@ class _SolarisShellState extends State<SolarisShell> {
           ? InvestissementShell(active: _selectedIndex == 0)
           : const SizedBox.shrink(),
       _visited.contains(1)
-          ? const _DestinationPlaceholder(
-              title: 'Business',
-              subtitle: 'Gérez vos entreprises.',
-              icon: Icons.business_center_outlined,
+          ? BusinessModule(
+              active: _selectedIndex == 1,
+              controller: widget.businessController,
             )
           : const SizedBox.shrink(),
       _visited.contains(2)
