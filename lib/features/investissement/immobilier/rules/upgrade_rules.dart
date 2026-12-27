@@ -37,12 +37,20 @@ enum UpgradeType {
     return cost - applyBps(cost, discount);
   }
 
-  int gainMinor(int basePriceMinor) => applyBps(basePriceMinor, gainBps);
+  int gainMinor(int basePriceMinor) => gainMinorBigInt(basePriceMinor).toInt();
+
+  BigInt gainMinorBigInt(int basePriceMinor) =>
+      applyBpsBigInt(BigInt.from(basePriceMinor), gainBps);
 }
 
-int propertyValueMinor(int basePriceMinor, Iterable<UpgradeType> done) => done
-    .toSet()
-    .fold(basePriceMinor, (sum, type) => sum + type.gainMinor(basePriceMinor));
+int propertyValueMinor(int basePriceMinor, Iterable<UpgradeType> done) =>
+    propertyValueBigInt(basePriceMinor, done).toInt();
+
+BigInt propertyValueBigInt(int basePriceMinor, Iterable<UpgradeType> done) =>
+    done.toSet().fold(
+      BigInt.from(basePriceMinor),
+      (sum, type) => sum + type.gainMinorBigInt(basePriceMinor),
+    );
 
 int effectiveSaleFeeBps({int feeDiscountBps = 0}) {
   final discountedFee = BigInt.from(saleFeeBps) - BigInt.from(feeDiscountBps);

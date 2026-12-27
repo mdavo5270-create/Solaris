@@ -7,8 +7,10 @@ class CryptoPositionCalculator {
 
   /// Valeur d'une quantité, arrondie au centime inférieur.
   int value(CryptoAsset asset, int units, int priceMinor) =>
-      (BigInt.from(units) * BigInt.from(priceMinor) ~/ asset.unitsPerPrice)
-          .toInt();
+      valueBigInt(asset, units, priceMinor).toInt();
+
+  BigInt valueBigInt(CryptoAsset asset, int units, int priceMinor) =>
+      BigInt.from(units) * BigInt.from(priceMinor) ~/ asset.unitsPerPrice;
 
   /// Coût d'achat, arrondi au centime supérieur.
   int cost(CryptoAsset asset, int units, int priceMinor) {

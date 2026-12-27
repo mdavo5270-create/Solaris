@@ -59,6 +59,14 @@ void main() {
     expect(UpgradeType.pool.costMinor(price), 150000000000);
     expect(propertyValueMinor(price, UpgradeType.values), 2250000000000);
     expect(applyBps(9000000000000000, 5000), 4500000000000000);
+    expect(
+      applyBpsBigInt(BigInt.parse('9007199254740993'), 5000),
+      BigInt.parse('4503599627370496'),
+    );
+    expect(
+      propertyValueBigInt(price, UpgradeType.values),
+      BigInt.from(2250000000000),
+    );
   });
 
   test('les frais de vente rendent les améliorations non rentables', () {

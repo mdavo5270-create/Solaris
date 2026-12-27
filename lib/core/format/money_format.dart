@@ -1,5 +1,9 @@
 String formatLira(int minor) {
-  final value = BigInt.from(minor).abs();
+  return formatBigIntLira(BigInt.from(minor));
+}
+
+String formatBigIntLira(BigInt minor) {
+  final value = minor.abs();
   final whole = value ~/ BigInt.from(100);
   final fraction = (value % BigInt.from(100)).toString().padLeft(2, '0');
   final digits = whole.toString();
@@ -10,7 +14,7 @@ String formatLira(int minor) {
     }
     grouped.write(digits[index]);
   }
-  final sign = minor < 0 ? '−' : '';
+  final sign = minor < BigInt.zero ? '−' : '';
   return '$sign$grouped,$fraction Lira';
 }
 

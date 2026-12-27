@@ -43,7 +43,13 @@ class _Store implements BusinessStore {
 class _Accounts extends AccountDao {
   @override
   Future<List<Map<String, Object?>>> getAccounts() async => [
-    for (final id in ['acc_checking', 'acc_stocks', 'acc_immo', 'acc_crypto'])
+    for (final id in [
+      'acc_checking',
+      'acc_stocks',
+      'acc_immo',
+      'acc_crypto',
+      'acc_business',
+    ])
       {'id': id, 'balance_minor': 0, 'account_number': '1234'},
   ];
 }
@@ -80,7 +86,7 @@ void main() {
     expect(find.text('Compte Business'), findsOneWidget);
     expect(find.text('0,00 Lira'), findsOneWidget);
     expect(find.text('Compte ** 9012'), findsOneWidget);
-    expect(find.text('Emplacements 3 / 3'), findsOneWidget);
+    expect(find.text('Emplacements 0 / 3'), findsOneWidget);
     expect(
       find.text('Les entreprises que vous fondez apparaîtront ici.'),
       findsOneWidget,

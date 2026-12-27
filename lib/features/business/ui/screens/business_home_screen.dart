@@ -51,9 +51,9 @@ class BusinessHomeScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // Emplacements libres / possédés.
+                      // Emplacements utilisés / possédés.
                       Text(
-                        'Emplacements ${data.slotsFree} / ${data.slotsOwned}',
+                        'Emplacements ${data.slotsUsed} / ${data.slotsOwned}',
                         style: const TextStyle(
                           fontSize: 13,
                           color: BusinessColors.gold,

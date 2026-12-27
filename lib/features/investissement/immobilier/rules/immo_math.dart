@@ -5,8 +5,10 @@ const int baseRentBps = 50;
 /// `amountMinor * bps / 10 000`, arrondi vers zéro, sans dépassement
 /// intermédiaire.
 int applyBps(int amountMinor, int bps) =>
-    (BigInt.from(amountMinor) * BigInt.from(bps) ~/ BigInt.from(bpsDenominator))
-        .toInt();
+    applyBpsBigInt(BigInt.from(amountMinor), bps).toInt();
+
+BigInt applyBpsBigInt(BigInt amountMinor, int bps) =>
+    amountMinor * BigInt.from(bps) ~/ BigInt.from(bpsDenominator);
 
 int monthlyRentMinor(int valueMinor, {int bonusBps = 0}) =>
     applyBps(applyBps(valueMinor, baseRentBps), bpsDenominator + bonusBps);

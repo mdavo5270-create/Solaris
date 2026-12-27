@@ -65,5 +65,6 @@ class _FakeAccountDao extends AccountDao {
     {'id': 'acc_stocks', 'balance_minor': 20000, 'account_number': '2345'},
     {'id': 'acc_immo', 'balance_minor': 30000, 'account_number': '3456'},
     {'id': 'acc_crypto', 'balance_minor': 40000, 'account_number': '4567'},
+    {'id': 'acc_business', 'balance_minor': 50000, 'account_number': '5678'},
   ];
 }
