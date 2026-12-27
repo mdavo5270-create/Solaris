@@ -10,12 +10,14 @@ void main() {
         section: 'A',
         label: 'Compte courant',
         amountMinor: BigInt.parse('9007199254740993'),
+        category: ProfilFortuneCategory.balance,
         isCash: true,
       ),
       ProfilValueLine(
         section: 'E',
         label: 'Crypto',
         amountMinor: BigInt.from(7),
+        category: ProfilFortuneCategory.cryptoAndNft,
       ),
     ];
 
@@ -30,16 +32,60 @@ void main() {
         section: 'A',
         label: 'Compte courant',
         amountMinor: BigInt.zero,
+        category: ProfilFortuneCategory.balance,
         isCash: true,
       ),
       ProfilValueLine(
         section: 'E',
         label: 'Bitcoin',
         amountMinor: BigInt.from(275000),
+        category: ProfilFortuneCategory.cryptoAndNft,
       ),
     ];
 
     expect(NetWorthRules.total(lines), greaterThan(BigInt.zero));
+  });
+
+  test('fortune categories add exactly and show two-decimal shares', () {
+    final lines = [
+      for (final (category, amount) in [
+        (ProfilFortuneCategory.balance, 30),
+        (ProfilFortuneCategory.realEstate, 15),
+        (ProfilFortuneCategory.cryptoAndNft, 10),
+        (ProfilFortuneCategory.linkedAccounts, 5),
+        (ProfilFortuneCategory.transport, 10),
+        (ProfilFortuneCategory.stocks, 20),
+        (ProfilFortuneCategory.business, 0),
+        (ProfilFortuneCategory.collections, 10),
+      ])
+        ProfilValueLine(
+          section: 'Fortune',
+          label: category.label,
+          amountMinor: BigInt.from(amount),
+          category: category,
+        ),
+    ];
+    final categories = NetWorthRules.categories(lines);
+
+    expect(NetWorthRules.total(lines), BigInt.from(100));
+    expect(
+      categories.fold(BigInt.zero, (total, value) => total + value.amountMinor),
+      BigInt.from(100),
+    );
+    expect(categories.map((value) => value.amountMinor), [
+      BigInt.from(30),
+      BigInt.from(15),
+      BigInt.from(10),
+      BigInt.from(5),
+      BigInt.from(10),
+      BigInt.from(20),
+      BigInt.zero,
+      BigInt.from(10),
+    ]);
+    expect(
+      NetWorthRules.shareBasisPoints(amount: BigInt.one, total: BigInt.from(3)),
+      3333,
+    );
   });
 
   test('a company is bought out only when exactly all shares are owned', () {

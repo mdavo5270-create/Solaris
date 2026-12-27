@@ -318,6 +318,30 @@ void main() {
         BigInt.from(1500),
       );
       expect(NetWorthRules.total(snapshot.netWorthLines), BigInt.from(144100));
+      final fortuneCategories = NetWorthRules.categories(
+        snapshot.netWorthLines,
+      );
+      expect(
+        fortuneCategories.fold(
+          BigInt.zero,
+          (total, value) => total + value.amountMinor,
+        ),
+        BigInt.from(144100),
+      );
+      expect(
+        fortuneCategories
+            .singleWhere(
+              (value) => value.category == ProfilFortuneCategory.linkedAccounts,
+            )
+            .amountMinor,
+        BigInt.from(1400),
+      );
+      expect(
+        snapshot.statistics
+            .singleWhere((item) => item.label == 'Emplacements')
+            .owned,
+        0,
+      );
       expect(
         snapshot.netWorthLines
             .singleWhere((line) => line.label == 'Maison')
@@ -326,14 +350,12 @@ void main() {
       );
       expect(
         snapshot.statistics
-            .singleWhere((item) => item.label == 'Cryptos détenues')
+            .singleWhere((item) => item.label == 'Cryptos')
             .owned,
         1,
       );
       expect(
-        snapshot.statistics
-            .singleWhere((item) => item.label == 'NFT possédés')
-            .owned,
+        snapshot.statistics.singleWhere((item) => item.label == 'NFT').owned,
         1,
       );
       expect(snapshot.gains.map((gain) => gain.amountMinor), [

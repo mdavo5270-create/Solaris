@@ -17,17 +17,43 @@ class ProfilCatalog {
   final List<CatalogItem> patrimoine;
 }
 
+enum ProfilFortuneCategory {
+  balance('Solde'),
+  realEstate('Immobilier'),
+  cryptoAndNft('Crypto et NFT'),
+  linkedAccounts('Comptes liés'),
+  transport('Transports'),
+  stocks('Actions'),
+  business('Entreprises'),
+  collections('Collections');
+
+  const ProfilFortuneCategory(this.label);
+
+  final String label;
+}
+
+class ProfilFortuneValue {
+  const ProfilFortuneValue({required this.category, required this.amountMinor});
+
+  final ProfilFortuneCategory category;
+  final BigInt amountMinor;
+}
+
+enum ProfilStatisticGroup { possessions, vehicles, collections }
+
 class ProfilValueLine {
   const ProfilValueLine({
     required this.section,
     required this.label,
     required this.amountMinor,
+    required this.category,
     this.isCash = false,
   });
 
   final String section;
   final String label;
   final BigInt amountMinor;
+  final ProfilFortuneCategory category;
   final bool isCash;
 }
 
@@ -36,6 +62,7 @@ class ProfilStatistic {
     required this.label,
     required this.owned,
     required this.total,
+    required this.group,
     this.completionLabel,
     this.showTotal = true,
   });
@@ -43,6 +70,7 @@ class ProfilStatistic {
   final String label;
   final int owned;
   final int total;
+  final ProfilStatisticGroup group;
   final String? completionLabel;
   final bool showTotal;
 }

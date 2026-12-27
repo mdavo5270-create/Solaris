@@ -21,16 +21,47 @@ class _Store implements ProfilStore {
           section: 'A. Compte courant',
           label: 'Compte courant',
           amountMinor: BigInt.from(10000),
+          category: ProfilFortuneCategory.balance,
           isCash: true,
         ),
         ProfilValueLine(
           section: 'E. Crypto et NFT',
           label: 'Bitcoin',
           amountMinor: BigInt.from(25000),
+          category: ProfilFortuneCategory.cryptoAndNft,
         ),
       ],
-      statistics: [ProfilStatistic(label: 'Emplacements', owned: 0, total: 3)],
-      gains: [ProfilGain(label: 'Trading Bourse', amountMinor: BigInt.from(0))],
+      statistics: [
+        ProfilStatistic(
+          label: 'Entreprises',
+          owned: 0,
+          total: 0,
+          group: ProfilStatisticGroup.possessions,
+          showTotal: false,
+        ),
+        ProfilStatistic(
+          label: 'Emplacements',
+          owned: 0,
+          total: 3,
+          group: ProfilStatisticGroup.possessions,
+        ),
+        ProfilStatistic(
+          label: 'Voitures',
+          owned: 0,
+          total: 70,
+          group: ProfilStatisticGroup.vehicles,
+        ),
+        ProfilStatistic(
+          label: 'Pièces',
+          owned: 0,
+          total: 18,
+          group: ProfilStatisticGroup.collections,
+        ),
+      ],
+      gains: [
+        ProfilGain(label: 'Trading bourse', amountMinor: BigInt.from(500)),
+        ProfilGain(label: 'Patrimoine', amountMinor: BigInt.from(-200)),
+      ],
     );
   }
 }
@@ -49,7 +80,7 @@ class _Accounts extends AccountDao {
 }
 
 void main() {
-  testWidgets('navigates from Profil to net worth and statistics', (
+  testWidgets('navigates through the three BERM profile screens', (
     tester,
   ) async {
     final store = _Store();
@@ -69,10 +100,9 @@ void main() {
     await tester.tap(find.text('Profil').last);
     await tester.pump();
     await tester.pump();
-    expect(find.text('Joueur test'), findsOneWidget);
     expect(find.text('350,00 Lira'), findsOneWidget);
-    expect(find.text('Liquidités'), findsOneWidget);
-    expect(find.text('100,00 Lira'), findsOneWidget);
+    expect(find.text('Solde'), findsOneWidget);
+    expect(find.text('Crypto et NFT'), findsOneWidget);
     expect(store.readCount, 1);
 
     MarketUpdateEvents.publish(MarketUpdate.stocks);
@@ -80,17 +110,47 @@ void main() {
     await tester.pump();
     expect(store.readCount, 2);
 
-    await tester.tap(find.text('Fortune totale'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-    expect(find.text('Bitcoin'), findsOneWidget);
-    expect(find.text('250,00 Lira'), findsAtLeastNWidgets(1));
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Statistiques').last);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.widgetWithText(FilledButton, 'Statistiques'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(find.text('Possessions'), findsOneWidget);
-    expect(find.text('Gains cumulés depuis le début'), findsOneWidget);
+    expect(find.text('Véhicules'), findsOneWidget);
+    expect(find.text('Collections'), findsAtLeastNWidgets(1));
+    expect(find.text('Gains depuis le début'), findsOneWidget);
+    expect(find.text('0 / 3'), findsOneWidget);
+    expect(find.text('+ 5,00 Lira'), findsOneWidget);
+    expect(find.text('−2,00 Lira'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Retour au profil'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Aide et paramètres'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(find.text('Paramètres'), findsOneWidget);
+    expect(find.text('Sauvegarde'), findsOneWidget);
+    expect(find.text('Se connecter'), findsNWidgets(3));
+    await tester.tap(find.text('Se connecter').first);
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('Bientôt disponible'),
+      ),
+      findsOneWidget,
+    );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Version 1.0.0'), findsOneWidget);
+    final resetButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Réinitialiser la progression'),
+    );
+    expect(resetButton.onPressed, isNull);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

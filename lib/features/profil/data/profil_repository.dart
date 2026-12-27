@@ -80,6 +80,7 @@ class ProfilRepository implements ProfilStore {
         section: 'A. Compte courant',
         label: 'Compte courant',
         amountMinor: account(DatabaseConstants.accountChecking),
+        category: ProfilFortuneCategory.balance,
         isCash: true,
       ),
       for (final (id, label) in [
@@ -92,6 +93,7 @@ class ProfilRepository implements ProfilStore {
           section: 'B. Autres comptes',
           label: label,
           amountMinor: account(id),
+          category: ProfilFortuneCategory.linkedAccounts,
           isCash: true,
         ),
     ];
@@ -121,6 +123,7 @@ class ProfilRepository implements ProfilStore {
           section: 'C. Actions',
           label: '${stock.name} (${stock.ticker})',
           amountMinor: BigInt.from(quantity) * BigInt.from(price),
+          category: ProfilFortuneCategory.stocks,
         ),
       );
     }
@@ -130,6 +133,7 @@ class ProfilRepository implements ProfilStore {
           section: 'C. Actions',
           label: 'Aucune action détenue',
           amountMinor: BigInt.zero,
+          category: ProfilFortuneCategory.stocks,
         ),
       );
     }
@@ -161,6 +165,7 @@ class ProfilRepository implements ProfilStore {
           section: 'D. Immobilier',
           label: property.name,
           amountMinor: value,
+          category: ProfilFortuneCategory.realEstate,
         ),
       );
     }
@@ -170,6 +175,7 @@ class ProfilRepository implements ProfilStore {
           section: 'D. Immobilier',
           label: 'Aucun bien immobilier détenu',
           amountMinor: BigInt.zero,
+          category: ProfilFortuneCategory.realEstate,
         ),
       );
     }
@@ -200,6 +206,7 @@ class ProfilRepository implements ProfilStore {
             units,
             cryptoMarket[symbol] ?? asset.priceMinor,
           ),
+          category: ProfilFortuneCategory.cryptoAndNft,
         ),
       );
     }
@@ -230,6 +237,7 @@ class ProfilRepository implements ProfilStore {
             nft.priceUnits!,
             cryptoMarket[asset.symbol] ?? asset.priceMinor,
           ),
+          category: ProfilFortuneCategory.cryptoAndNft,
         ),
       );
     }
@@ -239,6 +247,7 @@ class ProfilRepository implements ProfilStore {
           section: 'E. Crypto et NFT',
           label: 'Aucune crypto ni NFT détenu',
           amountMinor: BigInt.zero,
+          category: ProfilFortuneCategory.cryptoAndNft,
         ),
       );
     }
@@ -272,6 +281,9 @@ class ProfilRepository implements ProfilStore {
             row['purchase_price_cents']! as int,
             category.kind,
           ),
+          category: category.kind == PatrimoineKind.vehicle
+              ? ProfilFortuneCategory.transport
+              : ProfilFortuneCategory.collections,
         ),
       );
     }
@@ -287,6 +299,9 @@ class ProfilRepository implements ProfilStore {
                 ? 'Aucun transport détenu'
                 : 'Aucune collection détenue',
             amountMinor: BigInt.zero,
+            category: kind == PatrimoineKind.vehicle
+                ? ProfilFortuneCategory.transport
+                : ProfilFortuneCategory.collections,
           ),
         );
       }
@@ -296,6 +311,7 @@ class ProfilRepository implements ProfilStore {
         section: 'H. Entreprises',
         label: 'Entreprises',
         amountMinor: BigInt.zero,
+        category: ProfilFortuneCategory.business,
       ),
     );
 
@@ -375,44 +391,51 @@ class ProfilRepository implements ProfilStore {
     }).length;
     final statistics = <ProfilStatistic>[
       const ProfilStatistic(
-        label: 'Entreprises possédées',
+        label: 'Entreprises',
         owned: 0,
         total: 0,
+        group: ProfilStatisticGroup.possessions,
         showTotal: false,
       ),
       ProfilStatistic(
-        label: 'Emplacements utilisés / possédés',
+        label: 'Emplacements',
         owned: 0,
         total: await _businessSlotsOwned(db),
+        group: ProfilStatisticGroup.possessions,
       ),
       ProfilStatistic(
         label: 'Biens immobiliers',
         owned: ownedProperties.length,
         total: catalog.properties.length,
+        group: ProfilStatisticGroup.possessions,
         completionLabel: ownedProperties.length == catalog.properties.length
             ? 'Tout acheté'
             : null,
       ),
       ProfilStatistic(
-        label: 'Sociétés rachetées',
+        label: 'Sociétés rachetées à 100 % des parts',
         owned: acquiredCompanies,
         total: catalog.stocks.length,
+        group: ProfilStatisticGroup.possessions,
       ),
       ProfilStatistic(
         label: 'Sociétés avec actions',
         owned: heldShares.length,
         total: 0,
+        group: ProfilStatisticGroup.possessions,
         showTotal: false,
       ),
       ProfilStatistic(
-        label: 'Cryptos détenues',
+        label: 'Cryptos',
         owned: ownedCryptoSymbols.length,
         total: catalog.cryptos.assets.length,
+        group: ProfilStatisticGroup.possessions,
       ),
       ProfilStatistic(
-        label: 'NFT possédés',
+        label: 'NFT',
         owned: ownedNfts.length,
         total: 0,
+        group: ProfilStatisticGroup.possessions,
         showTotal: false,
       ),
       for (final (category, label) in [
@@ -431,6 +454,9 @@ class ProfilRepository implements ProfilStore {
           label: label,
           owned: propertyCounts[category]!,
           total: propertiesByCategory[category]!,
+          group: category.kind == PatrimoineKind.vehicle
+              ? ProfilStatisticGroup.vehicles
+              : ProfilStatisticGroup.collections,
           completionLabel:
               category.kind == PatrimoineKind.collection &&
                   propertiesByCategory[category]! > 0 &&
@@ -440,18 +466,15 @@ class ProfilRepository implements ProfilStore {
         ),
     ];
     final gains = <ProfilGain>[
+      ProfilGain(label: 'Affaires', amountMinor: BigInt.zero),
+      ProfilGain(label: 'Loyers', amountMinor: sumAmounts(rents)),
+      ProfilGain(label: 'Dividendes', amountMinor: sumAmounts(dividends)),
       ProfilGain(
-        label: 'Gains en affaires (Business)',
-        amountMinor: BigInt.zero,
-      ),
-      ProfilGain(label: 'Loyers encaissés', amountMinor: sumAmounts(rents)),
-      ProfilGain(label: 'Dividendes reçus', amountMinor: sumAmounts(dividends)),
-      ProfilGain(
-        label: 'Trading Bourse',
+        label: 'Trading bourse',
         amountMinor: StatsRules.realizedStockGains(stocksLedger),
       ),
       ProfilGain(
-        label: 'Trading Crypto',
+        label: 'Trading crypto',
         amountMinor: StatsRules.realizedCryptoGains(cryptoLedger),
       ),
       ProfilGain(

@@ -4,8 +4,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/mobile_page_frame.dart';
 import 'data/profil_repository.dart';
 import 'ui/profil_controller.dart';
-import 'ui/screens/net_worth_screen.dart';
 import 'ui/screens/profil_home_screen.dart';
+import 'ui/screens/settings_screen.dart';
 import 'ui/screens/statistics_screen.dart';
 
 class ProfilModule extends StatefulWidget {
@@ -124,14 +124,10 @@ class _ProfilModuleState extends State<ProfilModule> {
         child: Navigator(
           key: _navigator,
           onGenerateRoute: (settings) {
-            if (settings.name == '/fortune-totale') {
+            if (settings.name == '/parametres') {
               return MaterialPageRoute<void>(
                 settings: settings,
-                builder: (_) => NetWorthScreen(
-                  controller: controller,
-                  onOpenStatistics: () =>
-                      _navigator.currentState?.pushNamed('/statistiques'),
-                ),
+                builder: (_) => const SettingsScreen(),
               );
             }
             if (settings.name == '/statistiques') {
@@ -144,10 +140,10 @@ class _ProfilModuleState extends State<ProfilModule> {
               settings: settings,
               builder: (_) => ProfilHomeScreen(
                 controller: controller,
-                onOpenNetWorth: () =>
-                    _navigator.currentState?.pushNamed('/fortune-totale'),
                 onOpenStatistics: () =>
                     _navigator.currentState?.pushNamed('/statistiques'),
+                onOpenSettings: () =>
+                    _navigator.currentState?.pushNamed('/parametres'),
               ),
             );
           },
