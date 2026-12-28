@@ -11,7 +11,13 @@ class PriceCandleChart extends StatefulWidget {
     super.key,
     this.height = 286,
     this.candles = const [],
+    this.overlays = const [],
+    this.showVolume = false,
   });
+
+  /// Moyennes mobiles alignées sur [candles].
+  final List<({List<int?> values, Color color})> overlays;
+  final bool showVolume;
 
   final double height;
   final List<StockCandle> candles;
@@ -80,6 +86,8 @@ class _PriceCandleChartState extends State<PriceCandleChart> {
                           painter: _PriceChartPainter(
                             candles: widget.candles,
                             selectedIndex: safeIndex,
+                            overlays: widget.overlays,
+                            showVolume: widget.showVolume,
                           ),
                         ),
                         if (safeIndex != null)
@@ -150,7 +158,12 @@ class _PriceChartPainter extends CustomPainter {
   const _PriceChartPainter({
     required this.candles,
     required this.selectedIndex,
+    this.overlays = const [],
+    this.showVolume = false,
   });
+
+  final List<({List<int?> values, Color color})> overlays;
+  final bool showVolume;
 
   static const axisWidth = 82.0;
   static const _chartBackground = Color(0xFF0A0B0E);
@@ -201,6 +214,41 @@ class _PriceChartPainter extends CustomPainter {
       plotBottom: size.height - bottomPadding,
       y: y,
     );
+    if (plotRight <= 0) return;
+    final spacing = plotRight / candles.length;
+    if (showVolume) {
+      final most = candles.fold(1, (m, c) => c.volume > m ? c.volume : m);
+      for (var i = 0; i < candles.length; i++) {
+        final barHeight = plotHeight * 0.18 * candles[i].volume / most;
+        canvas.drawRect(
+          Rect.fromLTWH(
+            i * spacing + spacing * 0.15,
+            size.height - bottomPadding - barHeight,
+            spacing * 0.7,
+            barHeight,
+          ),
+          Paint()..color = AppColors.muted.withValues(alpha: 0.35),
+        );
+      }
+    }
+    for (final overlay in overlays) {
+      final path = Path();
+      var started = false;
+      for (var i = 0; i < overlay.values.length; i++) {
+        final value = overlay.values[i];
+        if (value == null) continue;
+        final x = (i + 0.5) * spacing;
+        started ? path.lineTo(x, y(value)) : path.moveTo(x, y(value));
+        started = true;
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = overlay.color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+    }
   }
 
   void _paintGridAndAxis(
@@ -298,5 +346,7 @@ class _PriceChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PriceChartPainter oldDelegate) =>
       oldDelegate.candles != candles ||
+      oldDelegate.overlays != overlays ||
+      oldDelegate.showVolume != showVolume ||
       oldDelegate.selectedIndex != selectedIndex;
 }

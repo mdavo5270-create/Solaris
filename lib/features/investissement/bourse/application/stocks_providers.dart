@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../contracts/stocks_api.dart';
+import '../contracts/trading_api.dart';
 
 class StocksProviders extends ChangeNotifier {
   StocksProviders(this.api, {bool catchUpPending = false})
@@ -13,6 +14,24 @@ class StocksProviders extends ChangeNotifier {
   int checkingCashMinor = 0;
   int _marketRevision = 0;
   bool loading = false;
+  List<StockOrder> orders = const [];
+
+  /// Fonctions avancées, absentes des API simplifiées.
+  TradingApi? get trading {
+    final Object source = api;
+    return source is TradingApi ? source : null;
+  }
+
+  /// Somme bloquée par les ordres d'achat en attente.
+  int get reservedCashMinor =>
+      orders.fold(0, (sum, o) => sum + o.reservedCashMinor);
+
+  /// Cash du Compte Titres, réservations comprises (patrimoine).
+  int get stocksWealthCashMinor => stocksCashMinor + reservedCashMinor;
+
+  int reservedShares(String ticker) => orders
+      .where((o) => o.ticker == ticker)
+      .fold(0, (sum, o) => sum + o.reservedShares);
 
   bool _isCatchingUp;
   bool _disposed = false;
@@ -70,6 +89,8 @@ class StocksProviders extends ChangeNotifier {
       final nextPositions = await api.getPositions();
       final nextStocksCashMinor = await api.getStocksCashMinor();
       final nextCheckingCashMinor = await api.getCheckingCashMinor();
+      final nextOrders = await trading?.getOrders();
+      if (nextOrders != null) orders = nextOrders;
       quotes = nextQuotes;
       positions = nextPositions;
       stocksCashMinor = nextStocksCashMinor;
@@ -90,6 +111,18 @@ class StocksProviders extends ChangeNotifier {
     final success = await api.withdrawFromStocks(amountMinor);
     if (success) await refresh();
     return success;
+  }
+
+  Future<OrderResult> placeOrder(OrderRequest request) async {
+    final result = await trading!.placeOrder(request);
+    await refresh();
+    return result;
+  }
+
+  Future<bool> cancelOrder(int id) async {
+    final cancelled = await trading!.cancelOrder(id);
+    await refresh();
+    return cancelled;
   }
 
   Future<void> advanceMarket() async {

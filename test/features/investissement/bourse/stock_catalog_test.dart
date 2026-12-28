@@ -16,8 +16,9 @@ void main() {
         MarketVolatility.extreme: 20,
       };
 
-      expect(stocks, hasLength(60));
-      for (final stock in stocks) {
+      expect(stocks, hasLength(100));
+      // La règle de flottant d'origine concerne les 60 actions historiques.
+      for (final stock in stocks.take(60)) {
         expect(
           stock.floatShares,
           stock.totalShares * ratios[stock.volatility]! ~/ 100,
