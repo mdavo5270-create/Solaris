@@ -2,17 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/mobile_page_frame.dart';
+import 'construction/data/construction_repository.dart';
+import 'construction/ui/construction_module.dart';
 import 'data/business_repository.dart';
 import 'ui/business_controller.dart';
+import 'ui/screens/business_found_screen.dart';
 import 'ui/screens/business_home_screen.dart';
 
 /// Point d’entrée de l’onglet Business. La navigation est interne pour que la
 /// barre principale reste visible.
 class BusinessModule extends StatefulWidget {
-  const BusinessModule({super.key, this.controller, this.active = true});
+  const BusinessModule({
+    super.key,
+    this.controller,
+    this.active = true,
+    this.constructionStore,
+  });
 
   final BusinessController? controller;
   final bool active;
+  final ConstructionStore? constructionStore;
 
   @override
   State<BusinessModule> createState() => _BusinessModuleState();
@@ -80,10 +89,33 @@ class _BusinessModuleState extends State<BusinessModule> {
           onPopWithResult: (_) => _navigator.currentState?.maybePop(),
           child: Navigator(
             key: _navigator,
-            onGenerateRoute: (settings) => MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => BusinessHomeScreen(controller: _controller),
-            ),
+            onGenerateRoute: (settings) {
+              void openConstruction() {
+                _navigator.currentState?.push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ConstructionModule(
+                      store: widget.constructionStore,
+                      onChanged: _controller.refresh,
+                    ),
+                  ),
+                );
+              }
+
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => BusinessHomeScreen(
+                  controller: _controller,
+                  onOpenConstruction: openConstruction,
+                  onOpenFounder: () => _navigator.currentState?.push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BusinessFoundScreen(
+                        onOpenConstruction: openConstruction,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),

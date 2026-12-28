@@ -23,6 +23,8 @@ class BusinessSnapshot {
   /// Revenu horaire total : nul sans entreprise.
   int get revenuePerHourMinor => 0;
 
+  int get slotsUsed => companies.length;
+
   int get slotsFree => slotsOwned - companies.length;
 
   BigInt get nextSlotPriceMinor => BusinessRules.nextSlotPriceMinor(slotsOwned);

@@ -63,9 +63,14 @@ Future<void> openBusinessTransfer(
 }
 
 class BusinessServicesScreen extends StatelessWidget {
-  const BusinessServicesScreen({super.key, required this.controller});
+  const BusinessServicesScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenConstruction,
+  });
 
   final BusinessController controller;
+  final VoidCallback onOpenConstruction;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +90,8 @@ class BusinessServicesScreen extends StatelessWidget {
           icon: Icons.add_business_outlined,
           title: 'Fonder une entreprise',
           subtitle: 'Choisir une catégorie',
-          onTap: () => open(const BusinessFoundScreen()),
+          onTap: () =>
+              open(BusinessFoundScreen(onOpenConstruction: onOpenConstruction)),
         ),
         BusinessServiceTile(
           icon: Icons.merge_type_rounded,

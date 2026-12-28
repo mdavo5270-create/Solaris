@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../rules/business_config.dart';
 import '../business_controller.dart';
 import '../widgets/business_account_card.dart';
 import '../widgets/business_widgets.dart';
 import 'business_services_screen.dart';
 
 class BusinessHomeScreen extends StatelessWidget {
-  const BusinessHomeScreen({super.key, required this.controller});
+  const BusinessHomeScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenConstruction,
+    required this.onOpenFounder,
+  });
 
   final BusinessController controller;
+  final VoidCallback onOpenConstruction;
+  final VoidCallback onOpenFounder;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -34,8 +42,10 @@ class BusinessHomeScreen extends StatelessWidget {
                     snapshot: data,
                     onServices: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) =>
-                            BusinessServicesScreen(controller: controller),
+                        builder: (_) => BusinessServicesScreen(
+                          controller: controller,
+                          onOpenConstruction: onOpenConstruction,
+                        ),
                       ),
                     ),
                   ),
@@ -51,9 +61,8 @@ class BusinessHomeScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // Emplacements libres / possédés.
                       Text(
-                        'Emplacements ${data.slotsFree} / ${data.slotsOwned}',
+                        'Emplacements ${data.slotsUsed} / ${data.slotsOwned}',
                         style: const TextStyle(
                           fontSize: 13,
                           color: BusinessColors.gold,
@@ -64,11 +73,43 @@ class BusinessHomeScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Padding(
-                padding: EdgeInsets.all(22),
-                child: Center(child: BusinessEmptyState()),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 32),
+              sliver: SliverList.list(
+                children: [
+                  if (data.companies.isEmpty) ...[
+                    const SizedBox(height: 42),
+                    const BusinessEmptyState(),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: onOpenFounder,
+                      icon: const Icon(Icons.add_business_outlined),
+                      label: const Text('Fonder une entreprise'),
+                    ),
+                  ] else ...[
+                    for (final company in data.companies)
+                      BusinessServiceTile(
+                        icon: Icons.apartment_rounded,
+                        title: company.label,
+                        subtitle: company == BusinessCategory.construction
+                            ? 'Ouvrir Construction'
+                            : 'Ouvrir l’entreprise',
+                        onTap: company == BusinessCategory.construction
+                            ? onOpenConstruction
+                            : () => ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Bientôt disponible'),
+                                ),
+                              ),
+                      ),
+                    if (data.slotsFree > 0)
+                      TextButton.icon(
+                        onPressed: onOpenFounder,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Fonder une entreprise'),
+                      ),
+                  ],
+                ],
               ),
             ),
           ],

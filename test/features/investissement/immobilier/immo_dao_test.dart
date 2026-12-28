@@ -8,6 +8,7 @@ import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
 import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
+import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
@@ -39,6 +40,7 @@ void main() {
     DatabaseMigrationV9.statements,
     DatabaseMigrationV10.statements,
     DatabaseMigrationV11.statements,
+    DatabaseMigrationV12.statements,
   ];
   late Database database;
   late ImmoDao dao;

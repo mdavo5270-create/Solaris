@@ -4,7 +4,9 @@ import '../../rules/business_config.dart';
 import '../widgets/business_widgets.dart';
 
 class BusinessFoundScreen extends StatelessWidget {
-  const BusinessFoundScreen({super.key});
+  const BusinessFoundScreen({super.key, required this.onOpenConstruction});
+
+  final VoidCallback onOpenConstruction;
 
   @override
   Widget build(BuildContext context) => BusinessScaffold(
@@ -30,11 +32,13 @@ class BusinessFoundScreen extends StatelessWidget {
           final category = BusinessCategory.values[index];
           return BusinessPanel(
             padding: const EdgeInsets.all(8),
-            onTap: () => ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                const SnackBar(content: Text('Bientôt disponible')),
-              ),
+            onTap: category == BusinessCategory.construction
+                ? onOpenConstruction
+                : () => ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(content: Text('Bientôt disponible')),
+                    ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

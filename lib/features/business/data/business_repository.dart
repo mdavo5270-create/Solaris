@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/account_dao.dart';
 import '../../../core/database/database_constants.dart';
+import '../rules/business_config.dart';
 import '../rules/business_rules.dart';
 import 'models/business_models.dart';
 
@@ -29,6 +30,10 @@ class BusinessRepository implements BusinessStore {
       final business = accounts[DatabaseConstants.accountBusiness]!;
       final profile = await txn.query('game_profile', where: 'id = 1');
       final state = await txn.query('business_state', where: 'id = 1');
+      final companyRows = await txn.query(
+        'business_companies',
+        orderBy: 'created_at_ms ASC, id ASC',
+      );
       return BusinessSnapshot(
         checkingBalanceMinor:
             accounts[DatabaseConstants.accountChecking]!['balance_minor']!
@@ -37,6 +42,15 @@ class BusinessRepository implements BusinessStore {
         accountNumber: business['account_number']! as String,
         playerName: profile.single['player_name']! as String,
         slotsOwned: state.single['slots_owned']! as int,
+        companies: [
+          for (final row in companyRows)
+            BusinessCategory.values.firstWhere(
+              (category) => category.name == row['category'],
+              orElse: () => throw StateError(
+                'Catégorie Business inconnue : ${row['category']}',
+              ),
+            ),
+        ],
       );
     });
   }

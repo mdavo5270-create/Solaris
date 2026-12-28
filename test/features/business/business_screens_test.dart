@@ -80,7 +80,7 @@ void main() {
     expect(find.text('Compte Business'), findsOneWidget);
     expect(find.text('0,00 Lira'), findsOneWidget);
     expect(find.text('Compte ** 9012'), findsOneWidget);
-    expect(find.text('Emplacements 3 / 3'), findsOneWidget);
+    expect(find.text('Emplacements 0 / 3'), findsOneWidget);
     expect(
       find.text('Les entreprises que vous fondez apparaîtront ici.'),
       findsOneWidget,
