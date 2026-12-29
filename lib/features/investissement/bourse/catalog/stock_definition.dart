@@ -14,6 +14,7 @@ class StockDefinition {
     required this.betaBps,
     required this.volatility,
     required this.growth,
+    this.sectorGroup = '',
   });
 
   final String ticker;
@@ -27,6 +28,9 @@ class StockDefinition {
   final MarketVolatility volatility;
   final bool growth;
 
+  /// Grand secteur (10 groupes), [sector] restant la sous-industrie.
+  final String sectorGroup;
+
   factory StockDefinition.fromJson(Map<String, dynamic> json) {
     return StockDefinition(
       ticker: json['ticker'] as String,
@@ -39,6 +43,7 @@ class StockDefinition {
       betaBps: (json['betaBps'] as num).toInt(),
       volatility: MarketVolatility.values.byName(json['volatility'] as String),
       growth: json['growth'] as bool,
+      sectorGroup: json['sectorGroup'] as String? ?? '',
     );
   }
 }

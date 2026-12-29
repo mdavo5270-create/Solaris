@@ -74,7 +74,7 @@ class _BourseModuleState extends State<BourseModule> {
       } else if (!stale) {
         await walletController.updateFortune(
           checkingCashMinor: providers.checkingCashMinor,
-          stocksCashMinor: providers.stocksCashMinor,
+          stocksCashMinor: providers.stocksWealthCashMinor,
           portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
         );
       }
@@ -112,7 +112,7 @@ class _BourseModuleState extends State<BourseModule> {
       if (!mounted) return;
       await walletController.updateFortune(
         checkingCashMinor: providers.checkingCashMinor,
-        stocksCashMinor: providers.stocksCashMinor,
+        stocksCashMinor: providers.stocksWealthCashMinor,
         portfolioMarketValueMinor: providers.portfolioMarketValueMinor,
       );
       if (mounted && widget.active) _startTicker(providers);

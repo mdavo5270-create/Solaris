@@ -12,6 +12,10 @@ import '../rules/dividends/ex_dividend_adjuster.dart';
 import '../rules/pricing/deterministic_random.dart';
 import '../rules/pricing/price_pipeline.dart';
 import '../rules/pricing/stock_market_config.dart';
+import '../rules/market/int_math.dart';
+import '../rules/market/market_engine.dart';
+import '../rules/orders/order_rules.dart';
+import 'market_session.dart';
 
 class StocksDao {
   StocksDao({Future<Database> Function()? databaseProvider})
@@ -126,8 +130,6 @@ class StocksDao {
         throw StateError('Game profile was not initialized');
       }
       final profile = profiles.single;
-      final worldSeed = profile['world_seed'] as int;
-      final currentTick = profile['current_tick'] as int;
       final lastTickAt = DateTime.fromMillisecondsSinceEpoch(
         profile['last_tick_at'] as int,
       );
@@ -147,8 +149,6 @@ class StocksDao {
         txn,
         catalog: catalog,
         config: config,
-        worldSeed: worldSeed,
-        currentTick: currentTick,
         ticks: advancedTicks,
         updatedAt: nextTickAt.millisecondsSinceEpoch,
       );
@@ -401,11 +401,7 @@ GROUP BY candle.ticker
     StockDefinition stock,
     int quantity,
     FillCalculator calculator,
-  ) async {
-    if (quantity <= 0) return OrderResult.invalidQuantity;
-    final db = await _db;
-    return db.transaction((txn) => _placeBuy(txn, stock, quantity, calculator));
-  }
+  ) => _marketOrder(stock, calculator, OrderSide.buy, (session) => quantity);
 
   Future<OrderResult> buyForAmount(
     StockDefinition stock,
@@ -413,256 +409,85 @@ GROUP BY candle.ticker
     FillCalculator calculator,
   ) async {
     if (amountMinor <= 0) return OrderResult.invalidQuantity;
-    final db = await _db;
-    return db.transaction((txn) async {
-      final market = await _marketRow(txn, stock.ticker);
-      final cash = await _accountBalance(txn, DatabaseConstants.accountStocks);
-      if (cash < amountMinor) return OrderResult.insufficientFunds;
-      final budget = amountMinor;
-      final available = market['available_shares'] as int;
-      if (available == 0) return OrderResult.insufficientAvailableShares;
-      final mid = market['price_minor'] as int;
-      var low = 0;
-      var high = available < budget ~/ mid ? available : budget ~/ mid;
-      while (low < high) {
-        final quantity = (low + high + 1) ~/ 2;
-        if (calculator
-                .buy(stock: stock, midMinor: mid, quantity: quantity)
-                .totalMinor <=
-            budget) {
-          low = quantity;
-        } else {
-          high = quantity - 1;
-        }
+    OrderResult? refusal;
+    final result = await _marketOrder(stock, calculator, OrderSide.buy, (
+      session,
+    ) {
+      if (session.cash < amountMinor) {
+        refusal = OrderResult.insufficientFunds;
+      } else if (session.asset(stock.ticker).available == 0) {
+        refusal = OrderResult.insufficientAvailableShares;
       }
-      if (low == 0) {
-        return OrderResult.invalidQuantity;
-      }
-      return _placeBuy(txn, stock, low, calculator);
+      return refusal != null ? 0 : session.maxBuy(stock.ticker, amountMinor);
     });
+    return refusal ?? result;
   }
 
   Future<OrderResult> sell(
     StockDefinition stock,
     int quantity,
     FillCalculator calculator,
-  ) async {
-    if (quantity <= 0) return OrderResult.invalidQuantity;
-    final db = await _db;
-    return db.transaction(
-      (txn) => _placeSell(txn, stock, quantity, calculator),
-    );
-  }
+  ) => _marketOrder(stock, calculator, OrderSide.sell, (session) => quantity);
 
   Future<OrderResult> sellAll(
     StockDefinition stock,
     FillCalculator calculator,
   ) async {
+    var held = 0;
+    final result = await _marketOrder(stock, calculator, OrderSide.sell, (
+      session,
+    ) {
+      held = session.freeShares(stock.ticker);
+      return held;
+    });
+    return held <= 0 ? OrderResult.insufficientShares : result;
+  }
+
+  /// Ordre au marché immédiat, inscrit aussi dans l'historique des ordres.
+  Future<OrderResult> _marketOrder(
+    StockDefinition stock,
+    FillCalculator calculator,
+    OrderSide side,
+    int Function(MarketSession session) quantityFor,
+  ) async {
     final db = await _db;
     return db.transaction((txn) async {
-      final row = await _positionRow(txn, stock.ticker);
-      if (row == null) return OrderResult.insufficientShares;
-      return _placeSell(txn, stock, row['quantity'] as int, calculator);
+      final session = await MarketSession.load(
+        txn,
+        catalog: [stock],
+        config: calculator.config,
+        calculator: calculator,
+      );
+      final quantity = quantityFor(session);
+      if (quantity <= 0) return OrderResult.invalidQuantity;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final grossBefore = session.ledger.length;
+      final result = side == OrderSide.buy
+          ? session.buy(stock.ticker, quantity, now)
+          : session.sell(stock.ticker, quantity, now);
+      if (result != OrderResult.filled) return result;
+      final fill = session.ledger[grossBefore];
+      final batch = txn.batch();
+      session.persist(batch, now);
+      batch.insert(
+        'stock_orders',
+        LiveOrder(
+          ticker: stock.ticker,
+          side: side,
+          type: OrderType.market,
+          tif: TimeInForce.gtc,
+          status: OrderStatus.filled,
+          quantity: quantity,
+          filled: quantity,
+          filledGross: quantity * (fill['price_minor']! as int),
+          filledFees: fill['fees_minor']! as int,
+          createdTick: session.tick,
+          updatedAtMs: now,
+        ).toRow(),
+      );
+      await batch.commit(noResult: true);
+      return result;
     });
-  }
-
-  Future<OrderResult> _placeBuy(
-    Transaction txn,
-    StockDefinition stock,
-    int quantity,
-    FillCalculator calculator,
-  ) async {
-    final market = await _marketRow(txn, stock.ticker);
-    final available = market['available_shares'] as int;
-    final fill = calculator.buy(
-      stock: stock,
-      midMinor: market['price_minor'] as int,
-      quantity: quantity,
-    );
-    final cash = await _accountBalance(txn, DatabaseConstants.accountStocks);
-    if (cash < fill.totalMinor) return OrderResult.insufficientFunds;
-    if (quantity > available) {
-      return OrderResult.insufficientAvailableShares;
-    }
-    final debit = await txn.rawUpdate(
-      'UPDATE bank_accounts SET balance_minor = balance_minor - ? WHERE id = ? AND balance_minor >= ?',
-      [fill.totalMinor, DatabaseConstants.accountStocks, fill.totalMinor],
-    );
-    if (debit != 1) return OrderResult.insufficientFunds;
-
-    final position = await _positionRow(txn, stock.ticker);
-    final previousQuantity = position?['quantity'] as int? ?? 0;
-    final previousAverage = position?['average_cost_minor'] as int? ?? 0;
-    final totalQuantity = previousQuantity + quantity;
-    final averageCost =
-        (BigInt.from(previousAverage) * BigInt.from(previousQuantity) +
-            BigInt.from(fill.totalMinor)) ~/
-        BigInt.from(totalQuantity);
-    if (position == null) {
-      await txn.insert('stock_positions', {
-        'ticker': stock.ticker,
-        'quantity': totalQuantity,
-        'average_cost_minor': averageCost.toInt(),
-      });
-    } else {
-      await txn.update(
-        'stock_positions',
-        {'quantity': totalQuantity, 'average_cost_minor': averageCost.toInt()},
-        where: 'ticker = ?',
-        whereArgs: [stock.ticker],
-      );
-    }
-    final updatedMarket = await txn.rawUpdate(
-      'UPDATE market_state SET available_shares = available_shares - ? WHERE ticker = ? AND available_shares >= ?',
-      [quantity, stock.ticker, quantity],
-    );
-    if (updatedMarket != 1) {
-      throw StateError('Le flottant a changé pendant la transaction d’achat.');
-    }
-    await _appendLedger(txn, stock, quantity, fill, OrderSide.buy);
-    return OrderResult.filled;
-  }
-
-  Future<OrderResult> _placeSell(
-    Transaction txn,
-    StockDefinition stock,
-    int quantity,
-    FillCalculator calculator,
-  ) async {
-    final position = await _positionRow(txn, stock.ticker);
-    if (position == null || (position['quantity'] as int) < quantity) {
-      return OrderResult.insufficientShares;
-    }
-    final market = await _marketRow(txn, stock.ticker);
-    final fill = calculator.sell(
-      stock: stock,
-      midMinor: market['price_minor'] as int,
-      quantity: quantity,
-    );
-    final netMinor = fill.grossMinor - fill.feesMinor;
-    final basisMinor =
-        BigInt.from(position['average_cost_minor'] as int) *
-        BigInt.from(quantity);
-    final netBig = BigInt.from(netMinor);
-    final profitBig = netBig > basisMinor ? netBig - basisMinor : BigInt.zero;
-    final principalMinor = (netBig - profitBig).toInt();
-    final balanceRows = await txn.query(
-      'bank_accounts',
-      columns: const ['balance_minor'],
-      where: 'id = ?',
-      whereArgs: [DatabaseConstants.accountStocks],
-      limit: 1,
-    );
-    if (balanceRows.isEmpty) {
-      throw StateError('Le Compte Titres est introuvable pendant la vente.');
-    }
-    final profileRows = await txn.query(
-      'game_profile',
-      columns: const ['active_card_id'],
-      where: 'id = 1',
-    );
-    if (profileRows.isEmpty) {
-      throw StateError('Le profil joueur est introuvable pendant la vente.');
-    }
-    final capMinor = walletCardEarningsCapMinor(
-      profileRows.single['active_card_id']! as String,
-    );
-    final balanceMinor = balanceRows.single['balance_minor']! as int;
-    final allowedProfitMinor = allowedEarningsMinor(
-      balanceMinor: balanceMinor,
-      earningsMinor: profitBig.toInt(),
-      capMinor: capMinor,
-    );
-    final creditedMinor = principalMinor + allowedProfitMinor;
-    final credit = await txn.rawUpdate(
-      'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-      [creditedMinor, DatabaseConstants.accountStocks],
-    );
-    if (credit != 1) {
-      throw StateError('Le Compte Titres est introuvable pendant la vente.');
-    }
-    final remaining = (position['quantity'] as int) - quantity;
-    if (remaining == 0) {
-      await txn.delete(
-        'stock_positions',
-        where: 'ticker = ?',
-        whereArgs: [stock.ticker],
-      );
-    } else {
-      await txn.update(
-        'stock_positions',
-        {'quantity': remaining},
-        where: 'ticker = ?',
-        whereArgs: [stock.ticker],
-      );
-    }
-    final updatedMarket = await txn.rawUpdate(
-      'UPDATE market_state SET available_shares = available_shares + ? WHERE ticker = ? AND available_shares + ? <= float_shares',
-      [quantity, stock.ticker, quantity],
-    );
-    if (updatedMarket != 1) {
-      throw StateError('Le flottant a changé pendant la transaction de vente.');
-    }
-    await _appendLedger(txn, stock, quantity, fill, OrderSide.sell);
-    return OrderResult.filled;
-  }
-
-  Future<void> _appendLedger(
-    Transaction txn,
-    StockDefinition stock,
-    int quantity,
-    FillResult fill,
-    OrderSide side,
-  ) async {
-    await txn.insert('stock_ledger', {
-      'ticker': stock.ticker,
-      'quantity': quantity,
-      'price_minor': fill.unitMinor,
-      'fees_minor': fill.feesMinor,
-      'side': side.name,
-      'created_at': DateTime.now().millisecondsSinceEpoch,
-    });
-  }
-
-  Future<Map<String, Object?>> _marketRow(
-    Transaction txn,
-    String ticker,
-  ) async {
-    final rows = await txn.query(
-      'market_state',
-      where: 'ticker = ?',
-      whereArgs: [ticker],
-      limit: 1,
-    );
-    if (rows.isEmpty) throw StateError('Action absente du marché : $ticker');
-    return Map<String, Object?>.from(rows.single);
-  }
-
-  Future<int> _accountBalance(Transaction txn, String accountId) async {
-    final rows = await txn.query(
-      'bank_accounts',
-      columns: const ['balance_minor'],
-      where: 'id = ?',
-      whereArgs: [accountId],
-      limit: 1,
-    );
-    if (rows.isEmpty) {
-      throw StateError('Compte bancaire introuvable : $accountId');
-    }
-    return rows.single['balance_minor'] as int;
-  }
-
-  Future<Map<String, Object?>?> _positionRow(
-    Transaction txn,
-    String ticker,
-  ) async {
-    final rows = await txn.query(
-      'stock_positions',
-      where: 'ticker = ?',
-      whereArgs: [ticker],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : Map<String, Object?>.from(rows.single);
   }
 
   Future<void> _seedHistory(
@@ -692,6 +517,15 @@ GROUP BY candle.ticker
           limit: 1,
         );
         if (existing.isNotEmpty) continue;
+        final profile = await txn.query(
+          'game_profile',
+          columns: const ['current_tick'],
+          where: 'id = 1',
+        );
+        final currentTick = profile.single['current_tick'] as int;
+        if (currentTick > 0) {
+          endBucket = _bucketStart(currentTick, period.ticks) - period.ticks;
+        }
       } else {
         // Le rattrapage crée des bougies récentes : on complète donc tout ce
         // qui manque avant la plus ancienne, sans jamais la réécrire.
@@ -831,29 +665,27 @@ GROUP BY candle.ticker
     };
   }
 
+  /// Rejoue les ticks en mémoire (macro, annonces, agents, carnet, ordres,
+  /// dividendes, bougies) puis écrit tout en un seul batch.
   Future<void> _advanceTicks(
     Transaction txn, {
     required List<StockDefinition> catalog,
     required StockMarketConfig config,
-    required int worldSeed,
-    required int currentTick,
     required int ticks,
     required int updatedAt,
   }) async {
-    final statesRows = await txn.query('market_state');
-    final states = {
-      for (final row in statesRows)
-        row['ticker'] as String: _MarketState(
-          priceMinor: row['price_minor'] as int,
-          availableShares: row['available_shares'] as int,
-          floatShares: row['float_shares'] as int,
-        ),
-    };
-    final positionRows = await txn.query('stock_positions');
-    final positions = {
-      for (final row in positionRows)
-        row['ticker'] as String: row['quantity'] as int,
-    };
+    final session = await MarketSession.load(
+      txn,
+      catalog: catalog,
+      config: config,
+    );
+    for (final stock in catalog) {
+      if (!session.assets.containsKey(stock.ticker)) {
+        throw StateError('État de marché absent : ${stock.ticker}');
+      }
+    }
+    final engine = session.engine;
+    final currentTick = session.tick;
     final entitlementRows = await txn.query('stock_dividend_entitlements');
     final entitlements = {
       for (final row in entitlementRows)
@@ -899,102 +731,74 @@ WHERE candle.timeframe = ?
         );
       }
     }
-
-    const random = DeterministicRandom();
-    final pipeline = PricePipeline(config: config);
     const dividendSchedule = DividendSchedule();
     const exDividendAdjuster = ExDividendAdjuster();
-    // Rien n'est écrit pendant la simulation : tout est accumulé ici puis
-    // validé en un seul batch.
     final touchedCandles = <String, _CandleWrite>{};
     final createdEntitlements = <String>{};
     final paidStoredEntitlements = <_DividendEntitlement>[];
     final dividendRows = <Map<String, Object?>>[];
-    var dividendTotal = 0;
-    final stocksBalanceRows = await txn.query(
-      'bank_accounts',
-      columns: const ['balance_minor'],
-      where: 'id = ?',
-      whereArgs: [DatabaseConstants.accountStocks],
-      limit: 1,
-    );
-    if (stocksBalanceRows.isEmpty) {
-      throw StateError('Le Compte Titres est introuvable pendant le marché.');
+    final eventRows = <Map<String, Object?>>[];
+    final tickMs = config.tickSeconds * 1000;
+    final ordersByTicker = <String, List<LiveOrder>>{};
+    for (final order in session.orders) {
+      (ordersByTicker[order.ticker] ??= []).add(order);
     }
-    final stocksBalanceMinor =
-        stocksBalanceRows.single['balance_minor']! as int;
-    final profileRows = await txn.query(
-      'game_profile',
-      columns: const ['active_card_id'],
-      where: 'id = 1',
-    );
-    if (profileRows.isEmpty) {
-      throw StateError('Le profil joueur est introuvable pendant le marché.');
-    }
-    final dividendCapMinor = walletCardEarningsCapMinor(
-      profileRows.single['active_card_id']! as String,
-    );
+
     for (var offset = 1; offset <= ticks; offset++) {
       final tick = currentTick + offset;
+      final atMs = updatedAt - (ticks - offset) * tickMs;
       // Sur le web, le calcul tourne sur le fil de l'interface : on lui rend la
       // main régulièrement. La transaction reste ouverte.
       if (offset % 24 == 0) await Future<void>.delayed(Duration.zero);
+      session.tick = tick;
+      final context = engine.context(tick);
+      for (final event in context.events) {
+        eventRows.add(MarketSession.eventRow(event, atMs));
+      }
       for (final stock in catalog) {
-        final state = states[stock.ticker];
-        if (state == null) {
-          throw StateError('État de marché absent : ${stock.ticker}');
-        }
+        final asset = session.assets[stock.ticker]!;
+        final state = asset.state;
+        asset
+          ..consumedBuy = 0
+          ..consumedSell = 0;
         final oldPrice = state.priceMinor;
-        var newPrice = pipeline.nextPrice(
-          stock: stock,
-          currentPriceMinor: oldPrice,
-          tick: tick,
-          seed: worldSeed,
-          regime: _regimeAt(worldSeed, tick, config),
-        );
-        if (dividendSchedule.isEntitlementTick(tick) &&
-            stock.dividendYieldBps > 0) {
+        var newPrice = engine.step(stock, state, context);
+        final yieldBps = state.dividendYieldBps;
+        if (dividendSchedule.isEntitlementTick(tick) && yieldBps > 0) {
           final perShareMinor = exDividendAdjuster.dividendPerShareMinor(
             newPrice,
-            stock.dividendYieldBps,
+            yieldBps,
           );
-          if (perShareMinor > 0) {
-            final shares = positions[stock.ticker] ?? 0;
-            if (shares > 0) {
-              final entitlement = _DividendEntitlement(
-                ticker: stock.ticker,
-                payTick: tick + 1,
-                shares: shares,
-                perShareMinor: perShareMinor,
-              );
-              final key = _entitlementKey(stock.ticker, tick + 1);
-              entitlements[key] = entitlement;
-              createdEntitlements.add(key);
-            }
+          final shares = session.holdings[stock.ticker]?.quantity ?? 0;
+          if (perShareMinor > 0 && shares > 0) {
+            final key = _entitlementKey(stock.ticker, tick + 1);
+            entitlements[key] = _DividendEntitlement(
+              ticker: stock.ticker,
+              payTick: tick + 1,
+              shares: shares,
+              perShareMinor: perShareMinor,
+            );
+            createdEntitlements.add(key);
           }
         }
-        final dueEntitlement = dividendSchedule.isPaymentTick(tick)
-            ? entitlements[_entitlementKey(stock.ticker, tick)]
-            : null;
         if (dividendSchedule.isPaymentTick(tick)) {
           final key = _entitlementKey(stock.ticker, tick);
           final entitlement = entitlements.remove(key);
           if (entitlement != null) {
-            final earnedMinor =
-                (BigInt.from(entitlement.shares) *
-                        BigInt.from(entitlement.perShareMinor))
-                    .toInt();
             final amountMinor = allowedEarningsMinor(
-              balanceMinor: stocksBalanceMinor + dividendTotal,
-              earningsMinor: earnedMinor,
-              capMinor: dividendCapMinor,
+              balanceMinor: session.cash + session.reservedCash,
+              earningsMinor:
+                  (BigInt.from(entitlement.shares) *
+                          BigInt.from(entitlement.perShareMinor))
+                      .toInt(),
+              capMinor: session.capMinor,
             );
             if (amountMinor > 0) {
-              dividendTotal += amountMinor;
+              session.cash += amountMinor;
               dividendRows.add({
                 'ticker': stock.ticker,
                 'amount_minor': amountMinor,
-                'created_at': updatedAt,
+                'created_at': atMs,
                 'tick': tick,
               });
             }
@@ -1003,23 +807,31 @@ WHERE candle.timeframe = ?
               paidStoredEntitlements.add(entitlement);
             }
           }
-        }
-        if (dividendSchedule.isPaymentTick(tick) &&
-            stock.dividendYieldBps > 0) {
+          // Détachement : le cours et la valeur baissent mécaniquement.
           final exDividendMinor =
-              dueEntitlement?.perShareMinor ??
-              exDividendAdjuster.dividendPerShareMinor(
-                oldPrice,
-                stock.dividendYieldBps,
-              );
+              entitlement?.perShareMinor ??
+              (yieldBps > 0
+                  ? exDividendAdjuster.dividendPerShareMinor(oldPrice, yieldBps)
+                  : 0);
           if (exDividendMinor > 0) {
             newPrice = exDividendAdjuster.adjustByDividend(
               newPrice,
               exDividendMinor,
             );
+            state.fundamentalMinor = exDividendAdjuster.adjustByDividend(
+              state.fundamentalMinor,
+              exDividendMinor,
+            );
           }
         }
         state.priceMinor = newPrice;
+        engine.updateAverages(state);
+        final orders = ordersByTicker[stock.ticker];
+        if (orders != null) {
+          for (final order in orders) {
+            session.match(order, atMs);
+          }
+        }
         for (final resolution in _resolutions) {
           _updateCandle(
             touched: touchedCandles,
@@ -1029,28 +841,18 @@ WHERE candle.timeframe = ?
             tick: tick,
             openPrice: oldPrice,
             closePrice: newPrice,
-            worldSeed: worldSeed,
-            random: random,
+            engine: engine,
+            volume:
+                engine.tickVolume(stock, context, resolution.ticks) +
+                asset.consumedBuy +
+                asset.consumedSell,
           );
         }
       }
     }
 
     final batch = txn.batch();
-    final newCurrentTick = currentTick + ticks;
-    for (final stock in catalog) {
-      batch.update(
-        'market_state',
-        {
-          'price_minor': states[stock.ticker]!.priceMinor,
-          'tick': newCurrentTick,
-          'seed': worldSeed,
-          'updated_at': updatedAt,
-        },
-        where: 'ticker = ?',
-        whereArgs: [stock.ticker],
-      );
-    }
+    session.persist(batch, updatedAt, allAssets: true);
     for (final write in touchedCandles.values) {
       final candle = write.candle;
       final values = <String, Object?>{
@@ -1079,6 +881,9 @@ WHERE candle.timeframe = ?
     for (final row in dividendRows) {
       batch.insert('stock_dividend_ledger', row);
     }
+    for (final row in eventRows) {
+      batch.insert('stock_events_ledger', row);
+    }
     for (final paid in paidStoredEntitlements) {
       batch.delete(
         'stock_dividend_entitlements',
@@ -1095,15 +900,15 @@ WHERE candle.timeframe = ?
         'per_share_minor': entitlement.perShareMinor,
       });
     }
-    if (dividendTotal > 0) {
-      batch.rawUpdate(
-        'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
-        [dividendTotal, DatabaseConstants.accountStocks],
-      );
-    }
+    final newCurrentTick = currentTick + ticks;
     batch.update('game_profile', {
       'current_tick': newCurrentTick,
     }, where: 'id = 1');
+    batch.insert(
+      'stock_macro_state',
+      session.macroRow(updatedAt),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
     for (final resolution in _resolutions) {
       final periodTicks = _periodTicks(resolution);
       final bucketStart = _bucketStart(newCurrentTick, periodTicks);
@@ -1126,89 +931,41 @@ WHERE candle.timeframe = ?
     required int tick,
     required int openPrice,
     required int closePrice,
-    required int worldSeed,
-    required DeterministicRandom random,
+    required MarketEngine engine,
+    required int volume,
   }) {
     final key = _candleKey(stock.ticker, resolution.name);
     final bucketStart = _bucketStart(tick, _periodTicks(resolution));
     var candle = candles[key];
-    if (candle == null || candle.bucketStartTick != bucketStart) {
-      final wickBps =
-          1 +
-          random.next(
-                seed: worldSeed,
-                ticker: '${stock.ticker}:${resolution.name}:wick',
-                tick: tick,
-              ) %
-              30;
+    final isNew = candle == null || candle.bucketStartTick != bucketStart;
+    if (isNew) {
+      final wickBps = engine.wickBps(stock, tick, resolution.ticks);
       final top = openPrice > closePrice ? openPrice : closePrice;
       final bottom = openPrice < closePrice ? openPrice : closePrice;
-      final volume =
-          BigInt.from(stock.floatShares) *
-          BigInt.from(
-            1 +
-                random.next(
-                      seed: worldSeed,
-                      ticker: '${stock.ticker}:${resolution.name}:volume',
-                      tick: tick,
-                    ) %
-                    10,
-          ) ~/
-          BigInt.from(100000);
-      final highAdjustment =
-          BigInt.from(top) * BigInt.from(wickBps) ~/ BigInt.from(10000);
-      final lowAdjustment =
-          BigInt.from(bottom) * BigInt.from(wickBps) ~/ BigInt.from(10000);
-      final lowMinor = BigInt.from(bottom) - lowAdjustment;
-      candle = _CandleState(
+      final low = bottom - mulDiv(bottom, wickBps, 10000);
+      candle = candles[key] = _CandleState(
         bucketStartTick: bucketStart,
         openMinor: openPrice,
-        highMinor: (BigInt.from(top) + highAdjustment).toInt(),
-        lowMinor: (lowMinor < BigInt.one ? BigInt.one : lowMinor).toInt(),
+        highMinor: top + mulDiv(top, wickBps, 10000),
+        lowMinor: low < 1 ? 1 : low,
         closeMinor: closePrice,
-        volume: volume < BigInt.one ? 1 : volume.toInt(),
+        volume: volume,
       );
-      candles[key] = candle;
-      touched['$key|$bucketStart'] = _CandleWrite(
-        ticker: stock.ticker,
-        timeframe: resolution.name,
-        candle: candle,
-        isNew: true,
-      );
-      return;
+    } else {
+      if (closePrice > candle.highMinor) candle.highMinor = closePrice;
+      if (closePrice < candle.lowMinor) candle.lowMinor = closePrice;
+      candle
+        ..closeMinor = closePrice
+        ..volume += volume;
     }
-
-    candle.highMinor = candle.highMinor > closePrice
-        ? candle.highMinor
-        : closePrice;
-    candle.lowMinor = candle.lowMinor < closePrice
-        ? candle.lowMinor
-        : closePrice;
-    candle.closeMinor = closePrice;
-    final volume =
-        BigInt.from(stock.floatShares) *
-        BigInt.from(
-          1 +
-              random.next(
-                    seed: worldSeed,
-                    ticker: '${stock.ticker}:${resolution.name}:volume',
-                    tick: tick,
-                  ) %
-                  10,
-        ) ~/
-        BigInt.from(100000);
-    candle.volume =
-        (BigInt.from(candle.volume) +
-                (volume < BigInt.one ? BigInt.one : volume))
-            .toInt();
-    final existing = candle;
+    final current = candle;
     touched.putIfAbsent(
       '$key|$bucketStart',
       () => _CandleWrite(
         ticker: stock.ticker,
         timeframe: resolution.name,
-        candle: existing,
-        isNew: false,
+        candle: current,
+        isNew: isNew,
       ),
     );
   }
@@ -1326,18 +1083,6 @@ class AccountTransferDao {
       return true;
     });
   }
-}
-
-class _MarketState {
-  _MarketState({
-    required this.priceMinor,
-    required this.availableShares,
-    required this.floatShares,
-  });
-
-  int priceMinor;
-  int availableShares;
-  final int floatShares;
 }
 
 class _CandleState {

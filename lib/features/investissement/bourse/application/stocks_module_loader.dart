@@ -1,9 +1,10 @@
 import '../application/stock_market_config_loader.dart';
-import '../application/stocks_api_impl.dart';
+import '../application/advanced_stocks_api.dart';
 import '../application/stocks_providers.dart';
 import '../catalog/catalog_validator.dart';
 import '../catalog/stocks_catalog_loader.dart';
 import '../data/stocks_repository_impl.dart';
+import '../data/trading_dao.dart';
 
 class StocksModuleLoader {
   Future<StocksProviders> load() async {
@@ -16,8 +17,9 @@ class StocksModuleLoader {
     // une fois l'écran prêt à s'afficher.
     late final StocksProviders providers;
     providers = StocksProviders(
-      StocksApiImpl(
+      AdvancedStocksApi(
         repository,
+        trading: TradingDao(catalog: catalog, config: config),
         config: config,
         isCatchingUp: () => providers.isCatchingUp,
       ),

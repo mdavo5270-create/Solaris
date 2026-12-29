@@ -8,6 +8,7 @@ import '../../application/stocks_providers.dart';
 import '../../catalog/stock_definition.dart';
 import '../../contracts/stocks_api.dart';
 import '../../rules/execution/fill_calculator.dart';
+import 'advanced_order_form.dart';
 import 'market_sync_banner.dart';
 
 class OrderBottomSheet extends StatefulWidget {
@@ -71,10 +72,16 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.providers,
-    builder: (context, _) => _buildSheet(context),
-  );
+  Widget build(BuildContext context) => widget.providers.trading != null
+      ? AdvancedOrderForm(
+          providers: widget.providers,
+          stock: widget.stock,
+          side: widget.side,
+        )
+      : ListenableBuilder(
+          listenable: widget.providers,
+          builder: (context, _) => _buildSheet(context),
+        );
 
   Widget _buildSheet(BuildContext context) {
     final quote = widget.providers.quotes.firstWhere(
@@ -325,5 +332,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
     OrderResult.invalidQuantity =>
       'Saisissez une quantité ou un montant valide.',
     OrderResult.marketUpdating => 'Mise à jour des prix en cours.',
+    OrderResult.placed => 'Ordre enregistré.',
+    OrderResult.invalidPrice => 'Saisissez un prix valide.',
   };
 }

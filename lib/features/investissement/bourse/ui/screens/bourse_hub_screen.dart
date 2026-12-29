@@ -6,7 +6,9 @@ import '../../../../wallet/state/wallet_controller.dart';
 import '../../../../wallet/ui/wallet_module.dart';
 import '../../application/stocks_providers.dart';
 import '../widgets/market_sync_banner.dart';
+import 'market_news_screen.dart';
 import 'my_portfolio_screen.dart';
+import 'orders_screen.dart';
 import 'stock_market_screen.dart';
 
 enum _BourseDestination { account, market, portfolio }
@@ -55,7 +57,7 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
     try {
       await widget.walletController.updateFortune(
         checkingCashMinor: widget.providers.checkingCashMinor,
-        stocksCashMinor: widget.providers.stocksCashMinor,
+        stocksCashMinor: widget.providers.stocksWealthCashMinor,
         portfolioMarketValueMinor: widget.providers.portfolioMarketValueMinor,
       );
     } catch (error, stackTrace) {
@@ -199,6 +201,28 @@ class _BourseHubScreenState extends State<BourseHubScreen> {
                   ),
                 ),
                 actions: [
+                  if (widget.providers.trading != null) ...[
+                    IconButton(
+                      tooltip: 'Ordres',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              OrdersScreen(providers: widget.providers),
+                        ),
+                      ),
+                      icon: const Icon(Icons.receipt_long_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Actualités',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              MarketNewsScreen(providers: widget.providers),
+                        ),
+                      ),
+                      icon: const Icon(Icons.newspaper_rounded),
+                    ),
+                  ],
                   if (_destination == _BourseDestination.market)
                     IconButton(
                       tooltip: 'Filtres et tri',

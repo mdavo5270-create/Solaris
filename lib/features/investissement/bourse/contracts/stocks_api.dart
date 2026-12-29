@@ -9,6 +9,10 @@ enum OrderResult {
   insufficientAvailableShares,
   invalidQuantity,
   marketUpdating,
+
+  /// Ordre avancé accepté et en attente.
+  placed,
+  invalidPrice,
 }
 
 enum CandleResolution { fiveMinutes, hourly, daily }

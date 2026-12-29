@@ -3,9 +3,11 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
+import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
+import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
@@ -60,6 +62,12 @@ void main() {
           await db.execute(statement);
         }
         for (final statement in DatabaseMigrationV4.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV12.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV13.statements) {
           await db.execute(statement);
         }
       },

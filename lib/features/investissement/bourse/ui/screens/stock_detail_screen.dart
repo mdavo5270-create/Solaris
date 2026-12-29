@@ -6,9 +6,11 @@ import '../../../../../core/widgets/mobile_page_frame.dart';
 import '../../application/stocks_providers.dart';
 import '../../catalog/stock_definition.dart';
 import '../../contracts/stocks_api.dart';
+import '../../rules/analysis/indicators.dart';
 import '../widgets/market_sync_banner.dart';
 import '../widgets/order_bottom_sheet.dart';
 import '../widgets/price_candle_chart.dart';
+import '../widgets/stock_insights.dart';
 import '../widgets/stock_chart_data.dart';
 
 class StockDetailScreen extends StatefulWidget {
@@ -243,6 +245,11 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                             ),
                           ),
                         ),
+                        if (widget.providers.trading != null)
+                          StockInsights(
+                            providers: widget.providers,
+                            stock: stock,
+                          ),
                       ],
                     ),
                   ),
@@ -593,6 +600,11 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                             style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
+                        if (widget.providers.trading != null)
+                          StockInsights(
+                            providers: widget.providers,
+                            stock: stock,
+                          ),
                       ],
                     ),
                   ),
@@ -907,6 +919,9 @@ class _HistoricalChart extends StatefulWidget {
 }
 
 class _HistoricalChartState extends State<_HistoricalChart> {
+  bool _sma20 = true;
+  bool _sma50 = false;
+  bool _volume = true;
   late Future<List<StockCandle>> _candles;
   int? _lastPriceMinor;
   late int _lastMarketRevision;
@@ -993,7 +1008,52 @@ class _HistoricalChartState extends State<_HistoricalChart> {
           child: const Center(child: CircularProgressIndicator()),
         );
       }
-      return PriceCandleChart(height: widget.height, candles: snapshot.data!);
+      if (widget.providers.trading == null) {
+        return PriceCandleChart(height: widget.height, candles: snapshot.data!);
+      }
+      final candles = snapshot.data!;
+      final closes = [for (final c in candles) c.closeMinor];
+      return Column(
+        children: [
+          PriceCandleChart(
+            height: widget.height,
+            candles: candles,
+            showVolume: _volume,
+            overlays: [
+              if (_sma20)
+                (
+                  values: simpleMovingAverage(closes, 20),
+                  color: AppColors.gold,
+                ),
+              if (_sma50)
+                (
+                  values: simpleMovingAverage(closes, 50),
+                  color: const Color(0xFF60A5FA),
+                ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilterChip(
+                label: const Text('SMA 20'),
+                selected: _sma20,
+                onSelected: (value) => setState(() => _sma20 = value),
+              ),
+              FilterChip(
+                label: const Text('SMA 50'),
+                selected: _sma50,
+                onSelected: (value) => setState(() => _sma50 = value),
+              ),
+              FilterChip(
+                label: const Text('Volume'),
+                selected: _volume,
+                onSelected: (value) => setState(() => _volume = value),
+              ),
+            ],
+          ),
+        ],
+      );
     },
   );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../application/stocks_providers.dart';
 import '../../contracts/stocks_api.dart';
+import '../widgets/market_header.dart';
 import '../widgets/stock_card_item.dart';
 import 'stock_detail_screen.dart';
 
@@ -24,6 +25,8 @@ class StockMarketScreen extends StatefulWidget {
 }
 
 class _StockMarketScreenState extends State<StockMarketScreen> {
+  String _query = '';
+  String? _group;
   @override
   void initState() {
     super.initState();
@@ -55,7 +58,23 @@ class _StockMarketScreenState extends State<StockMarketScreen> {
 
   @override
   Widget build(BuildContext context) {
-    var quotes = List<StockQuote>.of(widget.providers.quotes);
+    // Une société entièrement rachetée quitte le marché public.
+    var quotes = widget.providers.quotes
+        .where((quote) => quote.availableShares > 0)
+        .toList();
+    final advanced = widget.providers.trading != null;
+    if (advanced) {
+      final query = _query.trim().toLowerCase();
+      quotes = quotes
+          .where(
+            (quote) =>
+                (_group == null || quote.stock.sectorGroup == _group) &&
+                (query.isEmpty ||
+                    quote.stock.ticker.toLowerCase().contains(query) ||
+                    quote.stock.name.toLowerCase().contains(query)),
+          )
+          .toList();
+    }
     if (widget.sector != 'Tous') {
       quotes = quotes
           .where((quote) => quote.stock.sector == widget.sector)
@@ -80,6 +99,22 @@ class _StockMarketScreenState extends State<StockMarketScreen> {
       default:
         quotes.sort((a, b) => b.change24hBps.compareTo(a.change24hBps));
     }
+    final list = _buildList(context, quotes);
+    if (!advanced) return list;
+    return Column(
+      children: [
+        MarketHeader(
+          providers: widget.providers,
+          selectedGroup: _group,
+          onGroup: (group) => setState(() => _group = group),
+          onQuery: (query) => setState(() => _query = query),
+        ),
+        Expanded(child: list),
+      ],
+    );
+  }
+
+  Widget _buildList(BuildContext context, List<StockQuote> quotes) {
     if (quotes.isEmpty) {
       return const Center(
         child: Text(

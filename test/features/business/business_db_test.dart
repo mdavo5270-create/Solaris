@@ -41,7 +41,7 @@ void main() {
   tearDown(() => db.close());
 
   test('acc_business : solde 0 et numéro unique à 12 chiffres', () async {
-    expect(DatabaseConstants.dbVersion, 12);
+    expect(DatabaseConstants.dbVersion, 13);
     final data = await repository.read();
     expect(data.balanceMinor, 0);
     expect(data.slotsOwned, 3);

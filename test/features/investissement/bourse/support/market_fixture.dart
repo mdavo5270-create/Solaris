@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
+import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
+import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/data/stocks_dao.dart';
@@ -51,6 +53,8 @@ Future<Database> openMarket({
     ...DatabaseMigrationV2.statements,
     ...DatabaseMigrationV3.statements,
     ...DatabaseMigrationV4.statements,
+    ...DatabaseMigrationV12.statements,
+    ...DatabaseMigrationV13.statements,
   ]) {
     await db.execute(statement);
   }
@@ -88,19 +92,16 @@ Future<Database> openMarket({
 Future<Map<String, List<Map<String, Object?>>>> marketSnapshot(
   Database db,
 ) async => {
-  'market_state': await db.query(
-    'market_state',
-    columns: const [
-      'ticker',
-      'price_minor',
-      'tick',
-      'seed',
-      'updated_at',
-      'available_shares',
-      'float_shares',
-    ],
-    orderBy: 'ticker',
+  'market_state': await db.query('market_state', orderBy: 'ticker'),
+  'orders': await db.query('stock_orders', orderBy: 'id'),
+  'trades': await db.query(
+    'stock_ledger',
+    columns: const ['ticker', 'quantity', 'price_minor', 'fees_minor', 'side'],
+    orderBy: 'id',
   ),
+  'events': await db.query('stock_events_ledger', orderBy: 'id'),
+  'macro': await db.query('stock_macro_state'),
+  'positions': await db.query('stock_positions', orderBy: 'ticker'),
   'ledger': await db.query(
     'stock_dividend_ledger',
     columns: const ['ticker', 'amount_minor', 'tick', 'created_at'],
