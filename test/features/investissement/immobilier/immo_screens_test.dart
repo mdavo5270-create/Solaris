@@ -21,8 +21,8 @@ import 'immo_test_support.dart';
 
 void main() {
   final catalog = loadCatalog();
-  final villa = catalog[15];
-  final unowned = catalog[17];
+  final villa = catalog.singleWhere((property) => property.id == 'p16');
+  final unowned = catalog.singleWhere((property) => property.id == 'p18');
 
   Future<ImmobilierController> controller({_FakeRepository? repository}) async {
     final result = ImmobilierController(repository ?? _FakeRepository(catalog));
@@ -31,7 +31,7 @@ void main() {
   }
 
   void usePhone(WidgetTester tester) {
-    tester.view.physicalSize = const Size(420, 1000);
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
   }
@@ -121,7 +121,7 @@ void main() {
     final tierScreen = tester.widget<MarketTierScreen>(
       find.byType(MarketTierScreen),
     );
-    expect(tierScreen.properties, hasLength(13));
+    expect(tierScreen.properties, hasLength(19));
     expect(
       tierScreen.properties.every((property) => property.tier == 2),
       isTrue,
@@ -164,10 +164,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: BadgesScreen(controller: immo)));
 
     expect(
-      find.text('Condition : Posséder les 12 biens du Palier 1.'),
+      find.text('Condition : Posséder les 18 biens du Palier 1.'),
       findsOneWidget,
     );
-    expect(find.text('Biens du Palier 1 : 0 / 12'), findsOneWidget);
+    expect(find.text('Biens du Palier 1 : 0 / 18'), findsOneWidget);
     expect(find.text('Avantage : +0,5 % de loyer'), findsOneWidget);
     expect(find.byIcon(Icons.lock_outline_rounded), findsWidgets);
     expect(find.byType(LinearProgressIndicator), findsWidgets);
@@ -341,8 +341,10 @@ class _FakeRepository implements ImmoRepository {
     catalog: catalog,
     owned: {
       'p16': OwnedProperty(
-        property: catalog[15],
-        purchasePriceMinor: catalog[15].priceMinor,
+        property: catalog.singleWhere((property) => property.id == 'p16'),
+        purchasePriceMinor: catalog
+            .singleWhere((property) => property.id == 'p16')
+            .priceMinor,
         upgrades: const {},
         upgradeSpendMinor: 0,
       ),

@@ -137,6 +137,25 @@ class ProfilRepository implements ProfilStore {
         ),
       );
     }
+    final reservedStockCashRows = await db.query(
+      'stock_orders',
+      columns: const ['reserved_cash_minor'],
+      where: "status IN ('pending', 'partial') AND reserved_cash_minor > 0",
+    );
+    final reservedStockCash = reservedStockCashRows.fold(
+      BigInt.zero,
+      (total, row) => total + BigInt.from(row['reserved_cash_minor']! as int),
+    );
+    if (reservedStockCash > BigInt.zero) {
+      netWorth.add(
+        ProfilValueLine(
+          section: 'C. Actions',
+          label: 'Fonds réservés (ordres Bourse)',
+          amountMinor: reservedStockCash,
+          category: ProfilFortuneCategory.stocks,
+        ),
+      );
+    }
 
     final propertiesById = {
       for (final property in catalog.properties) property.id: property,

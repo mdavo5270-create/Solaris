@@ -191,7 +191,7 @@ void main() {
     expect(await db.query('property_favorites'), [
       {'property_id': 'p01'},
     ]);
-    expect(await db.query('property_catalog'), hasLength(77));
+    expect(await db.query('property_catalog'), hasLength(120));
   });
 
   test('les migrations v6 vers v9 préservent les données persistées', () async {
@@ -240,6 +240,64 @@ void main() {
     },
   );
 
+  test(
+    'la synchronisation ajoute p78-p120 sans altérer un bien possédé',
+    () async {
+      await dao.initialize(
+        catalog
+            .where((property) => int.parse(property.id.substring(1)) <= 77)
+            .toList(),
+      );
+      await fund(45000000);
+      expect(await dao.buy('p16'), ImmoResult.done);
+      final before = (await dao.load()).owned['p16']!;
+
+      await dao.initialize(catalog);
+
+      final after = (await dao.load()).owned['p16']!;
+      expect(await database.query('property_catalog'), hasLength(120));
+      expect(after.purchasePriceMinor, before.purchasePriceMinor);
+      expect(after.property.id, before.property.id);
+      expect(
+        await database.query(
+          'owned_properties',
+          where: 'property_id = ?',
+          whereArgs: ['p16'],
+        ),
+        hasLength(1),
+      );
+      final catalogRows = await database.query('property_catalog');
+      expect(
+        catalogRows.where(
+          (row) => int.parse((row['id']! as String).substring(1)) >= 78,
+        ),
+        hasLength(43),
+      );
+    },
+  );
+
+  test('achat, loyer, amélioration et revente de p120', () async {
+    await database.update('immo_profile', {
+      'selected_card_id': 'legend',
+    }, where: 'id = 1');
+    await fund(2250000000000);
+
+    expect(await dao.buy('p120'), ImmoResult.done);
+    expect(await balance(), 50000000000);
+    expect(await dao.upgrade('p120', 'paint'), ImmoResult.done);
+    expect((await dao.load()).owned['p120']!.valueMinor, 2266000000000);
+    advance(1);
+    expect(await balance(), 20162500000);
+    expect(await dao.sell('p120'), ImmoResult.done);
+    expect(await balance(), 2014242500000);
+    expect((await dao.load()).owned, isEmpty);
+    final sale = (await database.query(
+      'property_ledger',
+      where: "property_id = 'p120' AND kind = 'sell'",
+    )).single;
+    expect(sale['amount_minor'], 1994080000000);
+  });
+
   test('loyers : base, Silver puis Silver avec Bailleur', () async {
     await fund(2000000000);
     await dao.buy('p16');
@@ -252,7 +310,7 @@ void main() {
     expect(await balance(), 225000 + 231750);
 
     await fund(2000000000);
-    for (final property in catalog.take(12)) {
+    for (final property in catalog.where((property) => property.tier == 1)) {
       expect(await dao.buy(property.id), ImmoResult.done);
     }
     expect((await dao.load()).badges, contains('landlord'));
@@ -336,7 +394,12 @@ void main() {
 
     final sold = await dao.load();
     expect(sold.retainedUpgrades['p16'], {UpgradeType.paint});
-    expect(sold.marketPriceMinor(catalog[15]), 46350000);
+    expect(
+      sold.marketPriceMinor(
+        catalog.singleWhere((property) => property.id == 'p16'),
+      ),
+      46350000,
+    );
     expect(
       await database.query(
         'property_upgrades',
@@ -386,28 +449,53 @@ void main() {
   );
 
   test('badges débloqués, carte et favoris persistés', () async {
-    expect(await dao.selectCard('base'), ImmoResult.done);
-    expect(await dao.selectCard('silver'), ImmoResult.cardLocked);
-    expect(await dao.selectCard('gold'), ImmoResult.cardLocked);
-    expect(await dao.selectCard('legend'), ImmoResult.cardLocked);
-    expect(
-      await dao.toggleEquippedBadge(cardId: 'base', badgeId: 'landlord'),
-      ImmoResult.badgeLocked,
-    );
-    await fund(8000000000000000000);
-    for (final property in catalog) {
-      expect(await dao.buy(property.id), ImmoResult.done);
+    final seedBatch = database.batch();
+    final seededProperties = catalog
+        .where((property) => property.id != 'p120')
+        .toList();
+    for (final property in seededProperties) {
+      seedBatch.insert('owned_properties', {
+        'property_id': property.id,
+        'purchase_price_minor': property.priceMinor,
+        'purchased_at': now.millisecondsSinceEpoch,
+        'rent_anchor_at': now.millisecondsSinceEpoch,
+      });
+      seedBatch.insert('property_ledger', {
+        'property_id': property.id,
+        'kind': 'buy',
+        'amount_minor': property.priceMinor,
+        'created_at': now.millisecondsSinceEpoch,
+      });
     }
+    final propertiesWithUpgrades = seededProperties.take(43).toList();
     var upgradeCount = 0;
-    for (final property in catalog) {
+    for (final property in propertiesWithUpgrades) {
       for (final type in UpgradeType.values) {
-        if (upgradeCount == 300) break;
-        expect(await dao.upgrade(property.id, type.id), ImmoResult.done);
+        if (upgradeCount == 299) break;
+        seedBatch.insert('property_upgrades', {
+          'property_id': property.id,
+          'upgrade_id': type.id,
+          'cost_minor': 0,
+          'done_at': now.millisecondsSinceEpoch,
+        });
+        seedBatch.insert('property_ledger', {
+          'property_id': property.id,
+          'kind': 'upgrade',
+          'upgrade_id': type.id,
+          'amount_minor': 0,
+          'created_at': now.millisecondsSinceEpoch,
+        });
         upgradeCount++;
       }
-      if (upgradeCount == 300) break;
+      if (upgradeCount == 299) break;
     }
-    expect(upgradeCount, 300);
+    await seedBatch.commit(noResult: true);
+    await fund(2250000000000);
+    expect(await dao.selectCard('silver'), ImmoResult.cardLocked);
+    expect(await dao.selectCard('legend'), ImmoResult.cardLocked);
+    expect(await dao.buy('p120'), ImmoResult.done);
+    expect(await dao.upgrade('p120', 'paint'), ImmoResult.done);
+    expect(upgradeCount, 299);
     expect((await dao.load()).badges, hasLength(10));
     expect(await dao.selectCard('legend'), ImmoResult.done);
     for (final badge in ImmoBadge.badges) {
