@@ -82,10 +82,9 @@ class _ConstructionRenameScreenState extends State<ConstructionRenameScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        ConstructionPrimaryButton(
-          label: 'Confirmer le nouveau nom',
+        ConstructionBlueButton(
+          label: 'Modifier le nom',
           icon: Icons.check_rounded,
-          busy: widget.controller.busy,
           onPressed: _rename,
         ),
       ],

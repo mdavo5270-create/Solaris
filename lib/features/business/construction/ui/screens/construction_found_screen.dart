@@ -63,7 +63,10 @@ class _ConstructionFoundScreenState extends State<ConstructionFoundScreen> {
         const SizedBox(height: 20),
         const Text(
           'Nom de l’entreprise',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            color: ConstructionColors.text,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
         TextField(

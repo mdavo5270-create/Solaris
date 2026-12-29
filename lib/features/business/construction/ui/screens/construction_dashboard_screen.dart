@@ -14,6 +14,7 @@ class ConstructionDashboardScreen extends StatelessWidget {
     required this.onResources,
     required this.onCatalog,
     required this.onFinances,
+    this.onExit,
   });
 
   final ConstructionController controller;
@@ -22,6 +23,7 @@ class ConstructionDashboardScreen extends StatelessWidget {
   final VoidCallback onResources;
   final VoidCallback onCatalog;
   final VoidCallback onFinances;
+  final VoidCallback? onExit;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -32,13 +34,11 @@ class ConstructionDashboardScreen extends StatelessWidget {
       final readyValue = _sum(snapshot.jobsReady, (job) => job.saleMinor);
       return ConstructionScaffold(
         title: snapshot.company!.name,
+        onBack: onExit,
         trailing: IconButton(
           tooltip: 'Finances et fiscalité',
           onPressed: onFinances,
-          icon: const Icon(
-            Icons.settings_outlined,
-            color: ConstructionColors.gold,
-          ),
+          icon: const Icon(Icons.settings_rounded, color: Colors.white),
         ),
         children: [
           const Text(
@@ -75,7 +75,7 @@ class ConstructionDashboardScreen extends StatelessWidget {
               onPressed: onProjects,
               child: const Text(
                 'Voir ›',
-                style: TextStyle(color: ConstructionColors.gold),
+                style: TextStyle(color: ConstructionColors.red),
               ),
             ),
           ),
@@ -140,7 +140,7 @@ class ConstructionDashboardScreen extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: ConstructionColors.text,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -192,7 +192,7 @@ class _SummaryCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: ConstructionColors.gold, size: 22),
+        Icon(icon, color: ConstructionColors.red, size: 22),
         const SizedBox(height: 12),
         Text(title, style: const TextStyle(color: ConstructionColors.muted)),
         const SizedBox(height: 3),
@@ -202,7 +202,7 @@ class _SummaryCard extends StatelessWidget {
           child: Text(
             amount,
             style: const TextStyle(
-              color: Colors.white,
+              color: ConstructionColors.text,
               fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
@@ -237,7 +237,7 @@ class _ProjectLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: [
-          const Icon(Icons.apartment_rounded, color: ConstructionColors.gold),
+          const Icon(Icons.apartment_rounded, color: ConstructionColors.red),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

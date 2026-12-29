@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../data/models/construction_models.dart';
@@ -19,39 +17,31 @@ class ConstructionProjectsScreen extends StatefulWidget {
 
 class _ConstructionProjectsScreenState extends State<ConstructionProjectsScreen>
     with WidgetsBindingObserver {
-  Timer? _countdown;
   int _nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _startForegroundCountdown();
+    _refreshNow();
   }
 
-  void _startForegroundCountdown() {
-    _countdown?.cancel();
+  void _refreshNow() {
+    if (!mounted) return;
     _nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    _countdown = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (!mounted) return;
-      setState(() => _nowMs = DateTime.now().toUtc().millisecondsSinceEpoch);
-    });
+    setState(() {});
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _startForegroundCountdown();
-    } else {
-      _countdown?.cancel();
-      _countdown = null;
+      _refreshNow();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _countdown?.cancel();
     super.dispose();
   }
 

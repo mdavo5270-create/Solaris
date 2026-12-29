@@ -3,15 +3,17 @@ import 'package:flutter/material.dart';
 import '../../data/models/construction_models.dart';
 
 abstract final class ConstructionColors {
-  static const background = Color(0xFF07080A);
-  static const card = Color(0xFF14161A);
-  static const cardTop = Color(0xFF1A1D24);
-  static const outline = Color(0xFF2A2E38);
-  static const muted = Color(0xFFA7ABB4);
-  static const gold = Color(0xFFFFC533);
-  static const green = Color(0xFF5FD49A);
-  static const red = Color(0xFFFF8A8A);
-  static const blue = Color(0xFF54B9EF);
+  static const background = Color(0xFFF4F5FA);
+  static const card = Color(0xFFFFFFFF);
+  static const cardTop = Color(0xFFFFFFFF);
+  static const outline = Color(0xFFDDE0EA);
+  static const navy = Color(0xFF17213F);
+  static const text = Color(0xFF17213F);
+  static const muted = Color(0xFF5A6078);
+  static const gold = Color(0xFFD92B4E);
+  static const green = Color(0xFF2F8A66);
+  static const red = Color(0xFFD92B4E);
+  static const blue = Color(0xFF2160D8);
 }
 
 class ConstructionScaffold extends StatelessWidget {
@@ -33,42 +35,57 @@ class ConstructionScaffold extends StatelessWidget {
     backgroundColor: ConstructionColors.background,
     body: SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 30),
+        padding: EdgeInsets.zero,
         children: [
-          Row(
-            children: [
-              Material(
-                color: ConstructionColors.cardTop,
-                shape: const CircleBorder(
-                  side: BorderSide(color: ConstructionColors.outline),
-                ),
-                child: IconButton(
-                  tooltip: 'Retour',
-                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                  icon: const Icon(
-                    Icons.arrow_back_rounded,
-                    color: ConstructionColors.gold,
+          Container(
+            decoration: const BoxDecoration(
+              color: ConstructionColors.navy,
+              borderRadius: BorderRadius.only(
+                bottomLeft: Radius.circular(28),
+                bottomRight: Radius.circular(28),
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(18, 36, 18, 20),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Material(
+                  color: Colors.white.withValues(alpha: 0.13),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    tooltip: 'Retour',
+                    onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-              ),
-              ?trailing,
-            ],
+                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+              ],
+            ),
           ),
-          const SizedBox(height: 18),
-          ...children,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
         ],
       ),
     ),
@@ -95,13 +112,7 @@ class ConstructionPanel extends StatelessWidget {
     borderRadius: BorderRadius.circular(20),
     child: Ink(
       decoration: BoxDecoration(
-        gradient:
-            gradient ??
-            const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [ConstructionColors.cardTop, ConstructionColors.card],
-            ),
+        color: ConstructionColors.card,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: ConstructionColors.outline),
       ),
@@ -129,9 +140,9 @@ class ConstructionSection extends StatelessWidget {
           child: Text(
             title,
             style: const TextStyle(
-              color: Colors.white,
               fontSize: 16,
               fontWeight: FontWeight.w700,
+              color: ConstructionColors.text,
             ),
           ),
         ),
@@ -174,7 +185,7 @@ class ConstructionPrimaryButton extends StatelessWidget {
       label: Text(label),
       style: FilledButton.styleFrom(
         backgroundColor: ConstructionColors.gold,
-        foregroundColor: ConstructionColors.background,
+        foregroundColor: Colors.white,
         disabledBackgroundColor: ConstructionColors.gold.withValues(
           alpha: 0.45,
         ),
@@ -206,11 +217,41 @@ class ConstructionSecondaryButton extends StatelessWidget {
       icon: Icon(icon ?? Icons.chevron_right_rounded),
       label: Text(label),
       style: FilledButton.styleFrom(
-        backgroundColor: const Color(0xFF1C1F25),
-        foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFF1C1F25),
+        backgroundColor: Colors.white,
+        foregroundColor: ConstructionColors.red,
+        disabledBackgroundColor: Colors.white,
         disabledForegroundColor: ConstructionColors.muted,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+      ),
+    ),
+  );
+}
+
+class ConstructionBlueButton extends StatelessWidget {
+  const ConstructionBlueButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    height: 54,
+    child: FilledButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon ?? Icons.arrow_forward_rounded),
+      label: Text(label),
+      style: FilledButton.styleFrom(
+        backgroundColor: ConstructionColors.blue,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
   );
@@ -237,7 +278,9 @@ class ConstructionMoneyRow extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: emphasized ? Colors.white : ConstructionColors.muted,
+              color: emphasized
+                  ? ConstructionColors.text
+                  : ConstructionColors.muted,
               fontWeight: emphasized ? FontWeight.w700 : FontWeight.w400,
             ),
           ),
@@ -245,7 +288,9 @@ class ConstructionMoneyRow extends StatelessWidget {
         Text(
           amount,
           style: TextStyle(
-            color: emphasized ? ConstructionColors.gold : Colors.white,
+            color: emphasized
+                ? ConstructionColors.red
+                : ConstructionColors.text,
             fontWeight: FontWeight.w700,
           ),
         ),

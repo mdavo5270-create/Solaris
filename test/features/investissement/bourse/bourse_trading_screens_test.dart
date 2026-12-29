@@ -56,14 +56,9 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('TECH')), findsOneWidget);
     expect(find.byKey(const ValueKey('BANK')), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Finance'));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('TECH')), findsNothing);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Tout'));
-    await tester.enterText(find.byKey(const ValueKey('market-search')), 'tech');
-    await tester.pump();
-    expect(find.byKey(const ValueKey('TECH')), findsOneWidget);
-    expect(find.byKey(const ValueKey('BANK')), findsNothing);
+    expect(find.text('Ticker ou nom'), findsNothing);
+    expect(find.text('Tout'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Finance'), findsNothing);
   });
 
   testWidgets('marché : le bandeau macro et actualité est absent', (
@@ -85,7 +80,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(MarketHeader), findsOneWidget);
+    expect(find.byType(MarketHeader), findsNothing);
     expect(find.textContaining('Surchauffe'), findsNothing);
     expect(find.textContaining('Séance asiatique'), findsNothing);
     expect(find.textContaining('dépasse les attentes'), findsNothing);

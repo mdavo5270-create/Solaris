@@ -78,11 +78,11 @@ void main() {
     tester.view.physicalSize = const Size(900, 844);
     await tester.pump();
     await tap(find.text('Marché des\ncrypto-monnaies'));
-    expect(find.text('Tout'), findsNothing);
-    final selectedCoins = tester.widget<Material>(
-      find.byKey(const ValueKey('crypto-market-tab-coins')),
+    expect(find.text('Tout'), findsOneWidget);
+    final selectedAll = tester.widget<Material>(
+      find.byKey(const ValueKey('crypto-market-tab-all')),
     );
-    expect(selectedCoins.color, CryptoColors.tabActive);
+    expect(selectedAll.color, CryptoColors.tabActive);
     expect(
       tester.getRect(find.text('Coins')).left,
       lessThan(tester.getRect(find.text('Tokens')).left),

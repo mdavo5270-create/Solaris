@@ -173,6 +173,7 @@ class _ConstructionModuleState extends State<ConstructionModule> {
                       case '/dashboard':
                         return ConstructionDashboardScreen(
                           controller: controller,
+                          onExit: widget.onExit,
                           onProjects: () =>
                               _navigator.currentState?.pushNamed('/projects'),
                           onSales: () =>
@@ -189,6 +190,7 @@ class _ConstructionModuleState extends State<ConstructionModule> {
                         if (snapshot.hasCompany) {
                           return ConstructionDashboardScreen(
                             controller: controller,
+                            onExit: widget.onExit,
                             onProjects: () =>
                                 _navigator.currentState?.pushNamed('/projects'),
                             onSales: () =>

@@ -20,10 +20,10 @@ class ConstructionFinancesScreen extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: ConstructionColors.cardTop,
+        backgroundColor: ConstructionColors.card,
         title: const Text(
           'Fermer l’entreprise ?',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: ConstructionColors.text),
         ),
         content: const Text(
           'Cette action est définitive. Les chantiers en cours et le stock de ressources seront perdus. La capitalisation sera remboursée à hauteur de 30 % sur le Compte Business.',
@@ -80,6 +80,11 @@ class ConstructionFinancesScreen extends StatelessWidget {
       final snapshot = controller.snapshot!;
       return ConstructionScaffold(
         title: 'Finances et fiscalité',
+        trailing: IconButton(
+          tooltip: 'Changer le nom',
+          onPressed: () => Navigator.of(context).pushNamed('/rename'),
+          icon: const Icon(Icons.edit_outlined, color: Colors.white),
+        ),
         children: [
           ConstructionPanel(
             child: Column(
@@ -110,7 +115,7 @@ class ConstructionFinancesScreen extends StatelessWidget {
                 Text(
                   'Informations fiscales',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: ConstructionColors.text,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -120,10 +125,9 @@ class ConstructionFinancesScreen extends StatelessWidget {
                   style: TextStyle(color: ConstructionColors.muted),
                 ),
                 SizedBox(height: 12),
-                ConstructionSecondaryButton(
-                  label: 'Accéder aux impôts · Bientôt disponible',
+                ConstructionBlueButton(
+                  label: 'Accéder aux impôts',
                   onPressed: null,
-                  icon: Icons.lock_outline,
                 ),
               ],
             ),

@@ -172,10 +172,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      find.text('Accéder aux impôts · Bientôt disponible'),
-      findsOneWidget,
-    );
+    expect(find.text('Accéder aux impôts'), findsOneWidget);
   });
 
   testWidgets('le retour de fondation revient au parent sans créer', (
@@ -311,7 +308,7 @@ void main() {
     expect(find.text('Confirmer la construction'), findsOneWidget);
     final decoration =
         tester.widget<AnimatedContainer>(card).decoration! as BoxDecoration;
-    expect(decoration.border!.top.color, const Color(0xFFFFC533));
+    expect(decoration.border!.top.color, const Color(0xFFD92B4E));
 
     await tester.tap(find.text('Confirmer la construction'));
     await tester.pumpAndSettle();

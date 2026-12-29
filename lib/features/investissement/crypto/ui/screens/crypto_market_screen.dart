@@ -12,6 +12,7 @@ import 'crypto_result_screen.dart';
 import 'crypto_skin_detail_screen.dart';
 
 enum CryptoMarketTab {
+  all('Tout'),
   coins('Coins'),
   tokens('Tokens'),
   favorites('Favoris'),
@@ -27,7 +28,7 @@ class CryptoMarketScreen extends StatefulWidget {
   const CryptoMarketScreen({
     super.key,
     required this.controller,
-    this.initialTab = CryptoMarketTab.coins,
+    this.initialTab = CryptoMarketTab.all,
   });
 
   final CryptoController controller;
@@ -137,6 +138,7 @@ class _CryptoMarketScreenState extends State<CryptoMarketScreen> {
     }
 
     bool visible(CryptoQuote q) => switch (_tab) {
+      CryptoMarketTab.all => true,
       CryptoMarketTab.coins => q.asset.type == CryptoType.coin,
       CryptoMarketTab.tokens => q.asset.type == CryptoType.token,
       CryptoMarketTab.favorites => q.favorite,

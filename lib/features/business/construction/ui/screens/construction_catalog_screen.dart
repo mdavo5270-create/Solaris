@@ -74,7 +74,7 @@ class _ConstructionCatalogScreenState extends State<ConstructionCatalogScreen> {
                 for (final resource in ConstructionResource.values)
                   Text(
                     '${resource.label}: ${snapshot.resourceQuantity(resource)} ${resource.unit}',
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: ConstructionColors.text),
                   ),
               ],
             ),
@@ -134,8 +134,8 @@ class _BuildingCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: selected
-              ? const [Color(0xFF302414), Color(0xFF171717)]
-              : const [ConstructionColors.cardTop, ConstructionColors.card],
+              ? const [Color(0xFFFBE3E8), Color(0xFFFBE3E8)]
+              : const [Colors.white, Colors.white],
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
@@ -167,7 +167,7 @@ class _BuildingCard extends StatelessWidget {
                       child: Text(
                         building.name,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: ConstructionColors.text,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
@@ -320,7 +320,7 @@ class _ConstructionBuildDialogState extends State<_ConstructionBuildDialog> {
     final launched = _result == ConstructionOperationResult.success;
     return SafeArea(
       child: Dialog(
-        backgroundColor: ConstructionColors.cardTop,
+        backgroundColor: ConstructionColors.card,
         insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
@@ -353,7 +353,7 @@ class _ConstructionBuildDialogState extends State<_ConstructionBuildDialog> {
                 Text(
                   building.name,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: ConstructionColors.text,
                     fontSize: 19,
                     fontWeight: FontWeight.w700,
                   ),
@@ -399,7 +399,7 @@ class _ConstructionBuildDialogState extends State<_ConstructionBuildDialog> {
                 Text(
                   formatConstructionMajor(building.totalCostLira),
                   style: const TextStyle(
-                    color: ConstructionColors.gold,
+                    color: ConstructionColors.red,
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
                   ),
