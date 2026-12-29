@@ -43,7 +43,13 @@ class _Store implements BusinessStore {
 class _Accounts extends AccountDao {
   @override
   Future<List<Map<String, Object?>>> getAccounts() async => [
-    for (final id in ['acc_checking', 'acc_stocks', 'acc_immo', 'acc_crypto'])
+    for (final id in [
+      'acc_checking',
+      'acc_stocks',
+      'acc_immo',
+      'acc_crypto',
+      'acc_business',
+    ])
       {'id': id, 'balance_minor': 0, 'account_number': '1234'},
   ];
 }

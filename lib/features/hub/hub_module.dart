@@ -69,6 +69,11 @@ class _HubModuleState extends State<HubModule> {
           'Compte Immobilier',
         ),
         _summaryFor(accounts, DatabaseConstants.accountCrypto, 'Compte Crypto'),
+        _summaryFor(
+          accounts,
+          DatabaseConstants.accountBusiness,
+          'Compte Business',
+        ),
       ];
       if (!mounted || requestId != _requestId) return;
       setState(() {

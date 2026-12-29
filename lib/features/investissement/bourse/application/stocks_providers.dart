@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/engine/market_update_events.dart';
 import '../contracts/stocks_api.dart';
 import '../contracts/trading_api.dart';
 
@@ -95,6 +96,7 @@ class StocksProviders extends ChangeNotifier {
       positions = nextPositions;
       stocksCashMinor = nextStocksCashMinor;
       checkingCashMinor = nextCheckingCashMinor;
+      MarketUpdateEvents.publish(MarketUpdate.stocks);
     } finally {
       loading = false;
       notifyListeners();

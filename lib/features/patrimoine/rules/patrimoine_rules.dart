@@ -11,15 +11,17 @@ class PatrimoineRules {
   };
 
   /// Montant crédité à la revente, arrondi au centime inférieur.
-  static int resaleValueCents(int purchaseCents, PatrimoineKind kind) {
+  static int resaleValueCents(int purchaseCents, PatrimoineKind kind) =>
+      resaleValueBigInt(purchaseCents, kind).toInt();
+
+  static BigInt resaleValueBigInt(int purchaseCents, PatrimoineKind kind) {
     if (purchaseCents < 0) {
       throw ArgumentError.value(purchaseCents, 'purchaseCents');
     }
     final kept = PatrimoineConfig.bpsScale - resaleDiscountBps(kind);
-    return (BigInt.from(purchaseCents) *
-            BigInt.from(kept) ~/
-            BigInt.from(PatrimoineConfig.bpsScale))
-        .toInt();
+    return BigInt.from(purchaseCents) *
+        BigInt.from(kept) ~/
+        BigInt.from(PatrimoineConfig.bpsScale);
   }
 
   static PurchaseResult checkPurchase({

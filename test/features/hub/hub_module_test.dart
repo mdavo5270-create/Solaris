@@ -30,6 +30,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Compte Crypto'), findsOneWidget);
       expect(find.text('400,00 Lira'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -350));
+      await tester.pumpAndSettle();
+      expect(find.text('Compte Business'), findsOneWidget);
+      expect(find.text('500,00 Lira'), findsOneWidget);
       expect(find.text('Dépôt'), findsNothing);
       expect(find.text('Retrait'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -81,6 +85,7 @@ class _FakeAccountDao extends AccountDao {
       {'id': 'acc_stocks', 'balance_minor': 20000, 'account_number': '2345'},
       {'id': 'acc_immo', 'balance_minor': 30000, 'account_number': '3456'},
       {'id': 'acc_crypto', 'balance_minor': 40000, 'account_number': '4567'},
+      {'id': 'acc_business', 'balance_minor': 50000, 'account_number': '5678'},
     ];
   }
 }

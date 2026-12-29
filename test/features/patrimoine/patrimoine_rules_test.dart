@@ -14,6 +14,10 @@ void main() {
     expect(PatrimoineRules.resaleValueCents(1200000, collection), 1020000);
     expect(PatrimoineRules.resaleValueCents(101, vehicle), 75);
     expect(PatrimoineRules.resaleValueCents(101, collection), 85);
+    expect(
+      PatrimoineRules.resaleValueBigInt(9007199254740993, vehicle),
+      BigInt.parse('6755399441055744'),
+    );
   });
 
   test('aucune revente ne rapporte, sans débordement', () {

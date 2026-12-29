@@ -6,13 +6,21 @@ import '../../features/business/ui/business_controller.dart';
 import '../../features/hub/hub_module.dart';
 import '../../features/investissement/investissement_shell.dart';
 import '../../features/patrimoine/patrimoine_module.dart';
+import '../../features/profil/profil_module.dart';
+import '../../features/profil/ui/profil_controller.dart';
 import '../theme/app_theme.dart';
 
 class SolarisShell extends StatefulWidget {
-  const SolarisShell({super.key, this.hubAccountDao, this.businessController});
+  const SolarisShell({
+    super.key,
+    this.hubAccountDao,
+    this.businessController,
+    this.profilController,
+  });
 
   final AccountDao? hubAccountDao;
   final BusinessController? businessController;
+  final ProfilController? profilController;
 
   @override
   State<SolarisShell> createState() => _SolarisShellState();
@@ -44,10 +52,9 @@ class _SolarisShellState extends State<SolarisShell> {
           ? PatrimoineModule(active: _selectedIndex == 3)
           : const SizedBox.shrink(),
       _visited.contains(4)
-          ? const _DestinationPlaceholder(
-              title: 'Profil',
-              subtitle: 'Votre profil de joueur Solaris.',
-              icon: Icons.person_outline_rounded,
+          ? ProfilModule(
+              active: _selectedIndex == 4,
+              controller: widget.profilController,
             )
           : const SizedBox.shrink(),
     ];
@@ -88,32 +95,4 @@ class _SolarisShellState extends State<SolarisShell> {
       ),
     );
   }
-}
-
-class _DestinationPlaceholder extends StatelessWidget {
-  const _DestinationPlaceholder({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    appBar: AppBar(title: Text(title)),
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 42, color: AppColors.gold),
-          const SizedBox(height: 12),
-          Text(subtitle, style: const TextStyle(color: AppColors.muted)),
-        ],
-      ),
-    ),
-  );
 }

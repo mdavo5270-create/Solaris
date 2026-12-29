@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/engine/market_update_events.dart';
 import '../contracts/crypto_api.dart';
 import '../rules/execution/crypto_order_validator.dart';
 
@@ -27,15 +28,20 @@ class CryptoController extends ChangeNotifier {
   Future<void> refresh() async {
     if (_refreshing || _disposed) return;
     _refreshing = true;
+    var refreshed = false;
     try {
       snapshot = await api.snapshot();
       error = null;
+      refreshed = true;
     } catch (e) {
       error = e;
     } finally {
       _refreshing = false;
     }
-    if (!_disposed) notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+      if (refreshed) MarketUpdateEvents.publish(MarketUpdate.crypto);
+    }
   }
 
   void toggleBalance() {
@@ -59,7 +65,10 @@ class CryptoController extends ChangeNotifier {
   Future<void> _reload() async {
     if (_disposed) return;
     snapshot = await api.snapshot();
-    if (!_disposed) notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+      MarketUpdateEvents.publish(MarketUpdate.crypto);
+    }
   }
 
   @override
