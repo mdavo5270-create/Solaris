@@ -11,21 +11,47 @@ import 'immo_test_support.dart';
 void main() {
   final catalog = loadCatalog();
 
-  test('le catalogue contient les 77 biens classés par prix', () {
-    expect(catalog, hasLength(77));
-    expect(catalog.map((p) => p.rank), List.generate(77, (i) => i + 1));
+  test('le catalogue contient les 120 biens classés par prix', () {
+    expect(catalog, hasLength(120));
+    expect(catalog.map((p) => p.rank), List.generate(120, (i) => i + 1));
     expect(catalog.first.priceMinor, 5000000);
-    expect(catalog.last.priceMinor, 1500000000000);
+    expect(catalog.last.id, 'p120');
+    expect(catalog.last.priceMinor, 2200000000000);
+    expect(
+      List.generate(
+        7,
+        (index) =>
+            catalog.where((property) => property.tier == index + 1).length,
+      ),
+      [18, 19, 19, 18, 17, 15, 14],
+    );
     for (var i = 1; i < catalog.length; i++) {
       expect(catalog[i].priceMinor, greaterThan(catalog[i - 1].priceMinor));
     }
+    expect(
+      catalog.map((property) => property.id),
+      containsAll(
+        List.generate(
+          77,
+          (index) => 'p${(index + 1).toString().padLeft(2, '0')}',
+        ),
+      ),
+    );
   });
 
-  test('loyers des biens #1, #16 et #77', () {
+  test('loyers des biens p01, p16, p77 et p120', () {
     expect(monthlyRentMinor(catalog[0].priceMinor), 25000);
-    expect(catalog[15].name, 'Villa moderne');
-    expect(monthlyRentMinor(catalog[15].priceMinor), 225000);
-    expect(monthlyRentMinor(catalog[76].priceMinor), 7500000000);
+    final p16 = catalog.singleWhere((property) => property.id == 'p16');
+    final p77 = catalog.singleWhere((property) => property.id == 'p77');
+    final p120 = catalog.singleWhere((property) => property.id == 'p120');
+    expect(p16.name, 'Villa moderne');
+    expect(monthlyRentMinor(p16.priceMinor), 225000);
+    expect(monthlyRentMinor(p77.priceMinor), 7500000000);
+    expect(monthlyRentMinor(p120.priceMinor), 11000000000);
+    expect(
+      propertyValueMinor(p120.priceMinor, UpgradeType.values),
+      3300000000000,
+    );
   });
 
   test('bonus propre à la carte et bonus des badges équipés', () {
@@ -119,15 +145,15 @@ void main() {
     ]);
     expect(ImmoBadge.badges.map((badge) => badge.minOwned), [
       1,
-      12,
-      13,
-      13,
-      12,
-      11,
-      9,
-      7,
+      18,
+      19,
+      19,
+      18,
+      17,
+      15,
+      14,
       50,
-      77,
+      120,
     ]);
     expect(ImmoBadge.badges.map((badge) => badge.minUpgrades), [
       0,
@@ -154,8 +180,8 @@ void main() {
       0,
     ]);
     const completeState = BadgeProgressState(
-      ownedByTier: {1: 12, 2: 13, 3: 13, 4: 12, 5: 11, 6: 9, 7: 7},
-      totalOwned: 77,
+      ownedByTier: {1: 18, 2: 19, 3: 19, 4: 18, 5: 17, 6: 15, 7: 14},
+      totalOwned: 120,
       totalUpgrades: 300,
       propertyValueMinor: empirePropertyValueMinor,
     );
@@ -220,8 +246,8 @@ void main() {
     expect(saleProceedsMinor(10000000, feeDiscountBps: 500), 9300000);
 
     final shortOnTierOne = BadgeProgressState(
-      ownedByTier: const {1: 11, 2: 13, 3: 13, 4: 12, 5: 11, 6: 9, 7: 7},
-      totalOwned: 76,
+      ownedByTier: const {1: 17, 2: 19, 3: 19, 4: 18, 5: 17, 6: 15, 7: 14},
+      totalOwned: 119,
       totalUpgrades: 300,
       propertyValueMinor: empirePropertyValueMinor,
     );
@@ -233,7 +259,7 @@ void main() {
 
     final shortOnEmpireValue = BadgeProgressState(
       ownedByTier: completeState.ownedByTier,
-      totalOwned: 77,
+      totalOwned: 120,
       totalUpgrades: 300,
       propertyValueMinor: empirePropertyValueMinor - 1,
     );
@@ -252,13 +278,13 @@ void main() {
   test('7 groupes de marché libres avec les effectifs demandés', () {
     expect(immoMarketGroups, hasLength(7));
     expect(immoMarketGroups.map((group) => group.expectedCount), [
-      12,
-      13,
-      13,
-      12,
-      11,
-      9,
-      7,
+      18,
+      19,
+      19,
+      18,
+      17,
+      15,
+      14,
     ]);
     expect(
       immoMarketGroups.map(

@@ -14,24 +14,23 @@ class StatsRules {
   }
 
   static BigInt realizedStockGains(Iterable<StockLedgerEntry> ledger) {
-    final positions = <String, ({int quantity, BigInt averageCost})>{};
+    final positions = <String, ({int quantity, BigInt costBasis})>{};
     var gains = BigInt.zero;
     for (final entry in ledger) {
       if (entry.quantity <= 0 || entry.priceMinor < 0 || entry.feesMinor < 0) {
         throw StateError('Invalid stock ledger entry.');
       }
       final position =
-          positions[entry.ticker] ?? (quantity: 0, averageCost: BigInt.zero);
+          positions[entry.ticker] ?? (quantity: 0, costBasis: BigInt.zero);
       if (entry.side == 'buy') {
         final quantity = position.quantity + entry.quantity;
         final purchase =
             BigInt.from(entry.priceMinor) * BigInt.from(entry.quantity) +
             BigInt.from(entry.feesMinor);
-        final average =
-            (position.averageCost * BigInt.from(position.quantity) +
-                purchase) ~/
-            BigInt.from(quantity);
-        positions[entry.ticker] = (quantity: quantity, averageCost: average);
+        positions[entry.ticker] = (
+          quantity: quantity,
+          costBasis: position.costBasis + purchase,
+        );
       } else if (entry.side == 'sell') {
         if (position.quantity < entry.quantity) {
           throw StateError('Stock ledger sells more shares than owned.');
@@ -39,12 +38,16 @@ class StatsRules {
         final netProceeds =
             BigInt.from(entry.priceMinor) * BigInt.from(entry.quantity) -
             BigInt.from(entry.feesMinor);
-        final basis = position.averageCost * BigInt.from(entry.quantity);
-        gains += netProceeds - basis;
+        final disposedBasis = entry.quantity == position.quantity
+            ? position.costBasis
+            : position.costBasis *
+                  BigInt.from(entry.quantity) ~/
+                  BigInt.from(position.quantity);
+        gains += netProceeds - disposedBasis;
         final remaining = position.quantity - entry.quantity;
         positions[entry.ticker] = (
           quantity: remaining,
-          averageCost: position.averageCost,
+          costBasis: position.costBasis - disposedBasis,
         );
       } else {
         throw StateError('Unknown stock ledger side: ${entry.side}');

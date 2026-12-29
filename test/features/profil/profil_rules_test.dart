@@ -180,4 +180,33 @@ void main() {
     expect(property, BigInt.from(-50));
     expect(patrimoine, BigInt.from(-150));
   });
+
+  test('stock gain reconstruction retains the full cent cost basis', () {
+    expect(
+      StatsRules.realizedStockGains([
+        const StockLedgerEntry(
+          ticker: 'SOL',
+          side: 'buy',
+          quantity: 3,
+          priceMinor: 100,
+          feesMinor: 1,
+        ),
+        const StockLedgerEntry(
+          ticker: 'SOL',
+          side: 'sell',
+          quantity: 1,
+          priceMinor: 100,
+          feesMinor: 0,
+        ),
+        const StockLedgerEntry(
+          ticker: 'SOL',
+          side: 'sell',
+          quantity: 2,
+          priceMinor: 100,
+          feesMinor: 0,
+        ),
+      ]),
+      BigInt.from(-1),
+    );
+  });
 }

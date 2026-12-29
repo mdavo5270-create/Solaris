@@ -7,6 +7,7 @@ import 'package:solaris/core/database/migrations/database_migration_v5.dart';
 import 'package:solaris/core/database/migrations/database_migration_v9.dart';
 import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
+import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_definition.dart';
@@ -119,6 +120,7 @@ void main() {
       DatabaseMigrationV9.statements,
       DatabaseMigrationV10.statements,
       DatabaseMigrationV11.statements,
+      DatabaseMigrationV13.statements,
     ]) {
       for (final statement in migration) {
         await db.execute(statement);
@@ -169,6 +171,21 @@ void main() {
       'fees_minor': 0,
       'side': 'sell',
       'created_at': 2,
+    });
+    await db.insert('stock_orders', {
+      'ticker': 'AAA',
+      'side': 'buy',
+      'order_type': 'limit',
+      'tif': 'GTC',
+      'status': 'pending',
+      'qty_total': 1,
+      'qty_filled': 0,
+      'reserved_cash_minor': 500,
+      'reserved_shares': 0,
+      'filled_gross_minor': 0,
+      'filled_fees_minor': 0,
+      'created_tick': 0,
+      'updated_at_ms': 1,
     });
     await db.insert('stock_dividend_ledger', {
       'ticker': 'AAA',
@@ -317,7 +334,7 @@ void main() {
         NetWorthRules.liquidities(snapshot.netWorthLines),
         BigInt.from(1500),
       );
-      expect(NetWorthRules.total(snapshot.netWorthLines), BigInt.from(144100));
+      expect(NetWorthRules.total(snapshot.netWorthLines), BigInt.from(144600));
       final fortuneCategories = NetWorthRules.categories(
         snapshot.netWorthLines,
       );
@@ -326,7 +343,7 @@ void main() {
           BigInt.zero,
           (total, value) => total + value.amountMinor,
         ),
-        BigInt.from(144100),
+        BigInt.from(144600),
       );
       expect(
         fortuneCategories
@@ -335,6 +352,14 @@ void main() {
             )
             .amountMinor,
         BigInt.from(1400),
+      );
+      expect(
+        snapshot.netWorthLines
+            .singleWhere(
+              (line) => line.label == 'Fonds réservés (ordres Bourse)',
+            )
+            .amountMinor,
+        BigInt.from(500),
       );
       expect(
         snapshot.statistics
