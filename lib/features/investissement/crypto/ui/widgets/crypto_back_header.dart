@@ -78,62 +78,69 @@ class CryptoPage extends StatelessWidget {
     required this.children,
     this.footer = const [],
     this.background,
+    this.fullWidth = false,
   });
 
   final List<Widget> children;
   final List<Widget> footer;
   final Gradient? background;
+  final bool fullWidth;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: DecoratedBox(
-      decoration: BoxDecoration(
-        color: CryptoColors.background,
-        gradient: background,
-      ),
-      child: SafeArea(
-        child: Center(
+  Widget build(BuildContext context) {
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        const padding = EdgeInsets.fromLTRB(16, 24, 16, 24);
+        return SingleChildScrollView(
+          padding: padding,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const padding = EdgeInsets.fromLTRB(16, 24, 16, 24);
-                return SingleChildScrollView(
-                  padding: padding,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - padding.vertical,
-                      minWidth: constraints.maxWidth - padding.horizontal,
-                    ),
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight - padding.vertical,
+              minWidth: constraints.maxWidth - padding.horizontal,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 14,
+                  children: children,
+                ),
+                if (footer.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 14,
-                          children: children,
-                        ),
-                        if (footer.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 10,
-                              children: footer,
-                            ),
-                          ),
-                      ],
+                      spacing: 10,
+                      children: footer,
                     ),
                   ),
-                );
-              },
+              ],
             ),
           ),
+        );
+      },
+    );
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          color: CryptoColors.background,
+          gradient: background,
+        ),
+        child: SafeArea(
+          child: fullWidth
+              ? content
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: content,
+                  ),
+                ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class CryptoButton extends StatelessWidget {

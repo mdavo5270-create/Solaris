@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/features/investissement/crypto/application/crypto_controller.dart';
 import 'package:solaris/features/investissement/crypto/crypto_module.dart';
 import 'package:solaris/features/investissement/investissement_shell.dart';
+import 'package:solaris/features/investissement/crypto/ui/theme/crypto_theme.dart';
+import 'package:solaris/features/investissement/crypto/ui/widgets/crypto_back_header.dart';
+import 'package:solaris/features/investissement/crypto/ui/widgets/crypto_row_card.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'crypto_test_support.dart';
@@ -72,7 +75,42 @@ void main() {
     expect(find.text('Opération réussie'), findsOneWidget);
     await tap(find.text('Retour à l’accueil'));
 
+    tester.view.physicalSize = const Size(900, 844);
+    await tester.pump();
     await tap(find.text('Marché des\ncrypto-monnaies'));
+    expect(find.text('Tout'), findsNothing);
+    final selectedCoins = tester.widget<Material>(
+      find.byKey(const ValueKey('crypto-market-tab-coins')),
+    );
+    expect(selectedCoins.color, CryptoColors.tabActive);
+    expect(
+      tester.getRect(find.text('Coins')).left,
+      lessThan(tester.getRect(find.text('Tokens')).left),
+    );
+    expect(
+      tester.getRect(find.text('Tokens')).left,
+      lessThan(tester.getRect(find.text('Favoris')).left),
+    );
+    expect(
+      tester.getRect(find.text('Favoris')).left,
+      lessThan(tester.getRect(find.text('Packs BERM')).left),
+    );
+    expect(
+      tester.getRect(find.text('Packs BERM')).left,
+      lessThan(tester.getRect(find.text('NFT')).left),
+    );
+    final header = tester.getRect(find.byType(CryptoBackHeader));
+    final filters = tester.getRect(
+      find.byKey(const ValueKey('crypto-market-filters')),
+    );
+    final firstCrypto = tester.getRect(find.byType(CryptoRowCard).first);
+    expect(header.left, filters.left);
+    expect(header.right, filters.right);
+    expect(firstCrypto.left, filters.left);
+    expect(firstCrypto.right, filters.right);
+    expect(firstCrypto.width, greaterThan(480));
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump();
     await tap(find.text('Packs BERM'));
     await tap(find.text('Skin BERM 1'));
     expect(find.text('Achat hors-jeu indisponible'), findsOneWidget);

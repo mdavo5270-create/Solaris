@@ -29,7 +29,7 @@ class OrderBottomSheet extends StatefulWidget {
 
 class _OrderBottomSheetState extends State<OrderBottomSheet> {
   bool _byAmount = false;
-  final _quantityController = TextEditingController(text: '1');
+  final _quantityController = TextEditingController();
   final _amountController = TextEditingController();
 
   @override
@@ -155,6 +155,15 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                 ),
               ],
               const SizedBox(height: 14),
+              Text(
+                isBuy && _byAmount
+                    ? 'Montant'
+                    : isBuy
+                    ? 'Nombre total de parts'
+                    : 'Nombre total de parts à vendre',
+                style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
               if (isBuy && _byAmount)
                 TextField(
                   key: const ValueKey('order-amount-field'),
@@ -165,7 +174,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                   ),
                   inputFormatters: decimalInputFormatters(2),
                   decoration: const InputDecoration(
-                    labelText: 'Montant total',
+                    hintText: '0',
                     suffixText: 'Lira',
                   ),
                 )
@@ -177,9 +186,7 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: InputDecoration(
-                    labelText: isBuy
-                        ? 'Nombre total de parts'
-                        : 'Nombre total de parts à vendre',
+                    hintText: '0',
                     suffixIcon: !isBuy
                         ? TextButton(
                             key: const ValueKey('sell-max-button'),

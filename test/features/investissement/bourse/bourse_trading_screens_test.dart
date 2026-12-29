@@ -10,6 +10,7 @@ import 'package:solaris/features/investissement/bourse/rules/market/order_book.d
 import 'package:solaris/features/investissement/bourse/rules/orders/order_rules.dart';
 import 'package:solaris/features/investissement/bourse/ui/screens/orders_screen.dart';
 import 'package:solaris/features/investissement/bourse/ui/screens/stock_market_screen.dart';
+import 'package:solaris/features/investissement/bourse/ui/widgets/market_header.dart';
 import 'package:solaris/features/investissement/bourse/ui/widgets/order_book_view.dart';
 import 'package:solaris/features/investissement/bourse/ui/widgets/order_bottom_sheet.dart';
 
@@ -65,6 +66,33 @@ void main() {
     expect(find.byKey(const ValueKey('BANK')), findsNothing);
   });
 
+  testWidgets('marché : le bandeau macro et actualité est absent', (
+    tester,
+  ) async {
+    final api = _Api();
+    final providers = _providers(api);
+    addTearDown(providers.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StockMarketScreen(
+            providers: providers,
+            sector: 'Tous',
+            sort: 'Variation',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MarketHeader), findsOneWidget);
+    expect(find.textContaining('Surchauffe'), findsNothing);
+    expect(find.textContaining('Séance asiatique'), findsNothing);
+    expect(find.textContaining('dépasse les attentes'), findsNothing);
+    expect(api.overviewCalls, 0);
+    expect(api.newsCalls, 0);
+  });
+
   testWidgets('carnet : 10 niveaux et écart', (tester) async {
     final book = await _Api().getOrderBook('TECH');
     await tester.pumpWidget(
@@ -109,6 +137,10 @@ void main() {
       find.byKey(const ValueKey('order-price-field')),
       '100',
     );
+    await tester.enterText(
+      find.byKey(const ValueKey('order-quantity-field')),
+      '1',
+    );
     await tester.pumpAndSettle();
     final confirm = find.widgetWithText(FilledButton, 'Confirmer l’achat');
     await tester.ensureVisible(confirm);
@@ -117,6 +149,53 @@ void main() {
     expect(api.placed?.type, OrderType.limit);
     expect(api.placed?.limitMinor, 10000);
     expect(api.placed?.quantity, 1);
+  });
+
+  testWidgets('ticket : contrôles espacés et libellé au-dessus du champ', (
+    tester,
+  ) async {
+    final providers = _providers(_Api());
+    addTearDown(providers.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => OrderBottomSheet(
+                  providers: providers,
+                  stock: _tech,
+                  side: OrderSide.buy,
+                ),
+              ),
+              child: const Text('ouvrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('ouvrir'));
+    await tester.pumpAndSettle();
+
+    final typeButton = tester.getRect(find.text('Limite'));
+    final modeButton = tester.getRect(find.text('Quantité'));
+    final label = tester.getRect(find.text('Nombre de parts'));
+    final field = tester.getRect(
+      find.byKey(const ValueKey('order-quantity-field')),
+    );
+    final max = tester.getRect(find.byKey(const ValueKey('order-max-button')));
+    expect(modeButton.top - typeButton.bottom, greaterThanOrEqualTo(8));
+    expect(label.bottom, lessThanOrEqualTo(field.top));
+    expect((max.center.dy - field.center.dy).abs(), lessThanOrEqualTo(8));
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('order-quantity-field')))
+          .decoration!
+          .hintText,
+      '0',
+    );
   });
 
   testWidgets('ordres : annulation puis historique', (tester) async {
@@ -139,6 +218,8 @@ void main() {
 class _Api implements StocksApi, TradingApi {
   OrderRequest? placed;
   OrderStatus status = OrderStatus.pending;
+  int overviewCalls = 0;
+  int newsCalls = 0;
 
   @override
   Future<List<StockQuote>> getQuotes() async => [
@@ -161,23 +242,29 @@ class _Api implements StocksApi, TradingApi {
   ) async => const [];
 
   @override
-  Future<MarketOverview> getOverview() async => const MarketOverview(
-    macro: MacroSnapshot(
-      regime: MarketRegime.expansion,
-      policyRateBps: 300,
-      inflationBps: 200,
-      sentimentBps: 0,
-      tick: 1,
-    ),
-    session: TradingSession.european,
-  );
+  Future<MarketOverview> getOverview() async {
+    overviewCalls++;
+    return const MarketOverview(
+      macro: MacroSnapshot(
+        regime: MarketRegime.expansion,
+        policyRateBps: 300,
+        inflationBps: 200,
+        sentimentBps: 0,
+        tick: 1,
+      ),
+      session: TradingSession.european,
+    );
+  }
 
   @override
   Future<List<MarketNews>> getNews({
     String? ticker,
     String? sectorGroup,
     int limit = 40,
-  }) async => const [];
+  }) async {
+    newsCalls++;
+    return const [];
+  }
 
   @override
   Future<OrderBook> getOrderBook(String ticker) async => OrderBook.generate(

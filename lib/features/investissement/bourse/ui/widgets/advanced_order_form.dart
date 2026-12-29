@@ -41,7 +41,7 @@ class AdvancedOrderForm extends StatefulWidget {
 }
 
 class _AdvancedOrderFormState extends State<AdvancedOrderForm> {
-  final _quantity = TextEditingController(text: '1');
+  final _quantity = TextEditingController();
   final _amount = TextEditingController();
   final _price = TextEditingController();
   OrderType _type = OrderType.market;
@@ -204,6 +204,7 @@ class _AdvancedOrderFormState extends State<AdvancedOrderForm> {
                     ),
                 ],
               ),
+              const SizedBox(height: 14),
               if (_type != OrderType.market) ...[
                 Wrap(
                   spacing: 8,
@@ -216,6 +217,12 @@ class _AdvancedOrderFormState extends State<AdvancedOrderForm> {
                       ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                Text(
+                  _isStop ? 'Prix de déclenchement' : 'Prix limite',
+                  style: MarketColors.small,
+                ),
+                const SizedBox(height: 6),
                 TextField(
                   key: const ValueKey('order-price-field'),
                   controller: _price,
@@ -225,14 +232,13 @@ class _AdvancedOrderFormState extends State<AdvancedOrderForm> {
                   ),
                   inputFormatters: decimalInputFormatters(2),
                   decoration: InputDecoration(
-                    labelText: _isStop
-                        ? 'Prix de déclenchement'
-                        : 'Prix limite',
+                    hintText: '0',
                     suffixText: 'Lira',
                   ),
                 ),
               ],
-              if (_buy && _type == OrderType.market)
+              if (_buy && _type == OrderType.market) ...[
+                const SizedBox(height: 14),
                 SegmentedButton<bool>(
                   segments: const [
                     ButtonSegment(value: false, label: Text('Quantité')),
@@ -242,6 +248,13 @@ class _AdvancedOrderFormState extends State<AdvancedOrderForm> {
                   onSelectionChanged: (values) =>
                       _change(() => _byAmount = values.first),
                 ),
+              ],
+              const SizedBox(height: 14),
+              Text(
+                _usesAmount ? 'Montant' : 'Nombre de parts',
+                style: MarketColors.small,
+              ),
+              const SizedBox(height: 6),
               TextField(
                 key: ValueKey(
                   _usesAmount ? 'order-amount-field' : 'order-quantity-field',
@@ -255,11 +268,15 @@ class _AdvancedOrderFormState extends State<AdvancedOrderForm> {
                     ? decimalInputFormatters(2)
                     : [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  labelText: _usesAmount ? 'Montant total' : 'Nombre de parts',
+                  hintText: '0',
                   suffixIcon: TextButton(
                     key: const ValueKey('order-max-button'),
                     onPressed: _max,
                     child: const Text('Max'),
+                  ),
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: 56,
+                    minHeight: 48,
                   ),
                 ),
               ),

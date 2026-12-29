@@ -12,7 +12,6 @@ import 'crypto_result_screen.dart';
 import 'crypto_skin_detail_screen.dart';
 
 enum CryptoMarketTab {
-  all('Tout'),
   coins('Coins'),
   tokens('Tokens'),
   favorites('Favoris'),
@@ -28,7 +27,7 @@ class CryptoMarketScreen extends StatefulWidget {
   const CryptoMarketScreen({
     super.key,
     required this.controller,
-    this.initialTab = CryptoMarketTab.all,
+    this.initialTab = CryptoMarketTab.coins,
   });
 
   final CryptoController controller;
@@ -47,12 +46,16 @@ class _CryptoMarketScreenState extends State<CryptoMarketScreen> {
     builder: (context, _) {
       final rows = _rows(context, widget.controller.snapshot!);
       return CryptoPage(
+        fullWidth: true,
         children: [
           const CryptoBackHeader(title: 'Marché des crypto-monnaies'),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          SizedBox(
+            key: const ValueKey('crypto-market-filters'),
+            width: double.infinity,
+            child: Wrap(
+              textDirection: TextDirection.ltr,
               spacing: 4,
+              runSpacing: 8,
               children: [for (final tab in CryptoMarketTab.values) _chip(tab)],
             ),
           ),
@@ -68,13 +71,17 @@ class _CryptoMarketScreenState extends State<CryptoMarketScreen> {
               ),
             )
           else
-            Column(children: rows),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: rows,
+            ),
         ],
       );
     },
   );
 
   Widget _chip(CryptoMarketTab tab) => Material(
+    key: ValueKey('crypto-market-tab-${tab.name}'),
     color: tab == _tab ? CryptoColors.tabActive : CryptoColors.surface,
     shape: const StadiumBorder(),
     child: InkWell(
@@ -82,13 +89,15 @@ class _CryptoMarketScreenState extends State<CryptoMarketScreen> {
       onTap: () => setState(() => _tab = tab),
       child: Container(
         height: 44,
-        alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 9),
-        child: Text(
-          tab.label,
-          style: cryptoText(
-            12,
-            color: tab == _tab ? Colors.white : CryptoColors.muted,
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            tab.label,
+            style: cryptoText(
+              12,
+              color: tab == _tab ? Colors.white : CryptoColors.muted,
+            ),
           ),
         ),
       ),
@@ -131,7 +140,7 @@ class _CryptoMarketScreenState extends State<CryptoMarketScreen> {
       CryptoMarketTab.coins => q.asset.type == CryptoType.coin,
       CryptoMarketTab.tokens => q.asset.type == CryptoType.token,
       CryptoMarketTab.favorites => q.favorite,
-      _ => true,
+      CryptoMarketTab.packs || CryptoMarketTab.nft => false,
     };
 
     return [

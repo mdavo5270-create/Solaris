@@ -20,11 +20,13 @@ class ConstructionScaffold extends StatelessWidget {
     required this.title,
     required this.children,
     this.trailing,
+    this.onBack,
   });
 
   final String title;
   final List<Widget> children;
   final Widget? trailing;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -42,7 +44,7 @@ class ConstructionScaffold extends StatelessWidget {
                 ),
                 child: IconButton(
                   tooltip: 'Retour',
-                  onPressed: () => Navigator.of(context).maybePop(),
+                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
                   icon: const Icon(
                     Icons.arrow_back_rounded,
                     color: ConstructionColors.gold,

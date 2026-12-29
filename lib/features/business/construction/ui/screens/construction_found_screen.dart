@@ -9,10 +9,12 @@ class ConstructionFoundScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onFounded,
+    this.onBack,
   });
 
   final ConstructionController controller;
   final VoidCallback onFounded;
+  final VoidCallback? onBack;
 
   @override
   State<ConstructionFoundScreen> createState() =>
@@ -52,6 +54,7 @@ class _ConstructionFoundScreenState extends State<ConstructionFoundScreen> {
     listenable: widget.controller,
     builder: (context, _) => ConstructionScaffold(
       title: 'Fonde ta société',
+      onBack: widget.onBack,
       children: [
         const Text(
           'Choisis un nom, tu pourras bâtir juste après.',

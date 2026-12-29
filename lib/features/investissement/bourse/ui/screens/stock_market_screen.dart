@@ -104,7 +104,6 @@ class _StockMarketScreenState extends State<StockMarketScreen> {
     return Column(
       children: [
         MarketHeader(
-          providers: widget.providers,
           selectedGroup: _group,
           onGroup: (group) => setState(() => _group = group),
           onQuery: (query) => setState(() => _query = query),

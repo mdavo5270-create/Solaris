@@ -96,6 +96,7 @@ class _BusinessModuleState extends State<BusinessModule> {
                     builder: (_) => ConstructionModule(
                       store: widget.constructionStore,
                       onChanged: _controller.refresh,
+                      onExit: () => _navigator.currentState?.maybePop(),
                     ),
                   ),
                 );
