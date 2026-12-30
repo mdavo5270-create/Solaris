@@ -36,7 +36,7 @@ class HoldingFusionsScreen extends StatelessWidget {
         data.topCompanies,
       );
       return HoldingPage(
-        title: 'Fusions d’entreprises',
+        title: 'Société holding',
         largeTitle: true,
         onBack: onExit,
         children: [
@@ -70,16 +70,16 @@ class HoldingFusionsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 _ConditionProgress(
-                  label: '40 titres marqués',
-                  detail: 'Titres possédés',
+                  label: '40 titres marqués · HLD',
+                  detail: 'Au moins 5 % des parts disponibles sur chacun',
                   value: conditions.markedCompanies,
                   maximum: HoldingConfig.topCount,
                   ready: conditions.markedCompaniesReady,
                 ),
                 const SizedBox(height: 18),
                 _ConditionProgress(
-                  label: 'Compte Bourse',
-                  detail: 'Solde',
+                  label: 'Compte Bourse (acc_stocks)',
+                  detail: '100 % des parts restantes + 10 % de réserve',
                   value: data.stockCashMinor,
                   maximum: requiredStocks.toInt(),
                   valueLabel:
@@ -89,8 +89,8 @@ class HoldingFusionsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 _ConditionProgress(
-                  label: 'Compte Business',
-                  detail: 'Solde',
+                  label: 'Compte Business (acc_business)',
+                  detail: 'Solde minimum',
                   value: data.businessCashMinor,
                   maximum: HoldingConfig.businessCashRequiredMinor,
                   valueLabel:
@@ -119,7 +119,7 @@ class HoldingFusionsScreen extends StatelessWidget {
                 if (conditions.canCreate) ...[
                   const SizedBox(height: 16),
                   HoldingPrimaryButton(
-                    label: 'Créer la Holding',
+                    label: 'Ouvrir',
                     onPressed: controller.busy ? null : () => _create(context),
                   ),
                 ] else if (data.holdingExists) ...[
@@ -151,7 +151,12 @@ class HoldingFusionsScreen extends StatelessWidget {
   );
 
   Future<void> _create(BuildContext context) async {
-    final result = await controller.create();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => const _HoldingNameDialog(),
+    );
+    if (name == null || !context.mounted) return;
+    final result = await controller.create(name);
     if (!context.mounted) return;
     if (result == HoldingActionResult.success) {
       onOpenHolding();
@@ -171,6 +176,65 @@ class HoldingFusionsScreen extends StatelessWidget {
       'Solde insuffisant sur le Compte Titres.',
     _ => 'Création de la Holding impossible.',
   };
+}
+
+class _HoldingNameDialog extends StatefulWidget {
+  const _HoldingNameDialog();
+
+  @override
+  State<_HoldingNameDialog> createState() => _HoldingNameDialogState();
+}
+
+class _HoldingNameDialogState extends State<_HoldingNameDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: HoldingColors.card,
+    title: const Text(
+      'Nom de la société',
+      style: TextStyle(color: Colors.white),
+    ),
+    content: Form(
+      key: _formKey,
+      child: TextFormField(
+        controller: _name,
+        maxLength: 40,
+        textCapitalization: TextCapitalization.words,
+        style: const TextStyle(color: Colors.white),
+        decoration: const InputDecoration(
+          hintText: 'Saisir le nom de la Holding',
+          hintStyle: TextStyle(color: HoldingColors.muted),
+        ),
+        validator: (value) {
+          final normalized = value?.trim() ?? '';
+          if (normalized.isEmpty) return 'Le nom est obligatoire.';
+          if (normalized.length > 40) return '40 caractères maximum.';
+          return null;
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Annuler'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_formKey.currentState!.validate()) return;
+          Navigator.of(context).pop(_name.text.trim());
+        },
+        child: const Text('Valider'),
+      ),
+    ],
+  );
 }
 
 class _ConditionProgress extends StatelessWidget {
@@ -211,18 +275,14 @@ class _ConditionProgress extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    detail,
-                    style: const TextStyle(color: HoldingColors.muted),
-                  ),
-                  Text(
-                    valueLabel ?? '$value/$maximum',
-                    style: const TextStyle(color: HoldingColors.muted),
-                  ),
-                ],
+              Text(detail, style: const TextStyle(color: HoldingColors.muted)),
+              const SizedBox(height: 3),
+              Text(
+                valueLabel ?? '$value/$maximum',
+                style: const TextStyle(
+                  color: HoldingColors.muted,
+                  fontSize: 12,
+                ),
               ),
               const SizedBox(height: 5),
               ClipRRect(

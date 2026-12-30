@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/core/database/daos/account_dao.dart';
+import 'package:solaris/core/engine/account_balance_events.dart';
 import 'package:solaris/core/engine/market_update_events.dart';
 import 'package:solaris/core/theme/app_theme.dart';
 import 'package:solaris/core/ui/solaris_shell.dart';
@@ -110,6 +111,11 @@ void main() {
     await tester.pump();
     expect(store.readCount, 2);
 
+    AccountBalanceEvents.publish();
+    await tester.pump();
+    await tester.pump();
+    expect(store.readCount, 3);
+
     await tester.drag(find.byType(ListView).last, const Offset(0, -500));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.widgetWithText(FilledButton, 'Statistiques'));
@@ -146,6 +152,7 @@ void main() {
     );
     await tester.drag(find.byType(ListView).last, const Offset(0, -700));
     await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Mode test : créditer tous les comptes'), findsOneWidget);
     expect(find.text('Version 1.0.0'), findsOneWidget);
     final resetButton = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Réinitialiser la progression'),

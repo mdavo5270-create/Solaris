@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/database/daos/account_dao.dart';
 import '../../core/database/database_constants.dart';
+import '../../core/engine/account_balance_events.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/mobile_page_frame.dart';
 import 'ui/screens/hub_home_screen.dart';
@@ -23,12 +26,22 @@ class _HubModuleState extends State<HubModule> {
   Object? _error;
   bool _loading = true;
   int _requestId = 0;
+  late final StreamSubscription<void> _accountUpdates;
 
   @override
   void initState() {
     super.initState();
     _accountDao = widget.accountDao ?? AccountDao();
+    _accountUpdates = AccountBalanceEvents.stream.listen((_) {
+      unawaited(_refresh());
+    });
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_accountUpdates.cancel());
+    super.dispose();
   }
 
   @override

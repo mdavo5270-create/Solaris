@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../core/engine/account_balance_events.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/mobile_page_frame.dart';
 import 'data/patrimoine_catalog_loader.dart';
@@ -23,10 +26,14 @@ class _PatrimoineModuleState extends State<PatrimoineModule> {
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
   PatrimoineController? _controller;
   Object? _error;
+  late final StreamSubscription<void> _accountUpdates;
 
   @override
   void initState() {
     super.initState();
+    _accountUpdates = AccountBalanceEvents.stream.listen((_) {
+      unawaited(_refresh());
+    });
     _load();
   }
 
@@ -68,6 +75,7 @@ class _PatrimoineModuleState extends State<PatrimoineModule> {
 
   @override
   void dispose() {
+    unawaited(_accountUpdates.cancel());
     if (widget.controller == null) _controller?.dispose();
     super.dispose();
   }

@@ -33,12 +33,14 @@ class _ProfilModuleState extends State<ProfilModule> {
   void didUpdateWidget(covariant ProfilModule oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
+      _controller?.setActive(false);
       if (oldWidget.controller == null) _controller?.dispose();
       _controller = null;
       _error = null;
       _load();
-    } else if (!oldWidget.active && widget.active) {
-      _refresh();
+    } else {
+      _controller?.setActive(widget.active);
+      if (!oldWidget.active && widget.active) _refresh();
     }
   }
 
@@ -47,9 +49,14 @@ class _ProfilModuleState extends State<ProfilModule> {
     try {
       controller =
           widget.controller ?? ProfilController(store: ProfilRepository());
+      controller.setActive(widget.active);
       await controller.refresh();
       if (!mounted) {
-        if (widget.controller == null) controller.dispose();
+        if (widget.controller == null) {
+          controller.dispose();
+        } else {
+          controller.setActive(false);
+        }
         return;
       }
       setState(() {
@@ -86,7 +93,11 @@ class _ProfilModuleState extends State<ProfilModule> {
 
   @override
   void dispose() {
-    if (widget.controller == null) _controller?.dispose();
+    if (widget.controller == null) {
+      _controller?.dispose();
+    } else {
+      _controller?.setActive(false);
+    }
     super.dispose();
   }
 

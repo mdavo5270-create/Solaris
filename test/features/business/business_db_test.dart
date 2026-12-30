@@ -4,6 +4,7 @@ import 'package:solaris/core/database/migrations/database_migration_v1.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
+import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/business/data/business_repository.dart';
@@ -36,6 +37,7 @@ void main() {
     await run(db, DatabaseMigrationV11.statements);
     await run(db, DatabaseMigrationV12.statements);
     await run(db, DatabaseMigrationV14.statements);
+    await run(db, DatabaseMigrationV15.statements);
     await InitialData.seedIfNeeded(db);
     repository = BusinessRepository(databaseProvider: () async => db);
   });
@@ -43,7 +45,7 @@ void main() {
   tearDown(() => db.close());
 
   test('acc_business : solde 0 et numéro unique à 12 chiffres', () async {
-    expect(DatabaseConstants.dbVersion, 14);
+    expect(DatabaseConstants.dbVersion, 15);
     final data = await repository.read();
     expect(data.balanceMinor, 0);
     expect(data.slotsOwned, 3);
@@ -78,6 +80,7 @@ void main() {
     await run(fresh, DatabaseMigrationV11.statements);
     await run(fresh, DatabaseMigrationV12.statements);
     await run(fresh, DatabaseMigrationV14.statements);
+    await run(fresh, DatabaseMigrationV15.statements);
     await InitialData.seedIfNeeded(fresh);
     final after = await fresh.query('bank_accounts', orderBy: 'id');
     expect(others(after).toList(), others(before).toList());

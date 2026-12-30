@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../core/engine/account_balance_events.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/mobile_page_frame.dart';
 import 'construction/data/construction_repository.dart';
@@ -32,10 +35,14 @@ class _BusinessModuleState extends State<BusinessModule> {
   late final BusinessController _controller =
       widget.controller ?? BusinessController(store: BusinessRepository());
   Object? _error;
+  late final StreamSubscription<void> _accountUpdates;
 
   @override
   void initState() {
     super.initState();
+    _accountUpdates = AccountBalanceEvents.stream.listen((_) {
+      unawaited(_refresh());
+    });
     _refresh();
   }
 
@@ -60,6 +67,7 @@ class _BusinessModuleState extends State<BusinessModule> {
 
   @override
   void dispose() {
+    unawaited(_accountUpdates.cancel());
     if (widget.controller == null) _controller.dispose();
     super.dispose();
   }

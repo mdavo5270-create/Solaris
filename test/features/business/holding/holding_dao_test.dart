@@ -8,6 +8,7 @@ import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
+import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
@@ -51,6 +52,7 @@ void main() {
       DatabaseMigrationV12.statements,
       DatabaseMigrationV13.statements,
       DatabaseMigrationV14.statements,
+      DatabaseMigrationV15.statements,
     ]) {
       await run(db, migration);
     }
@@ -176,9 +178,14 @@ void main() {
           ),
       ]).map((company) => company.ticker).toList();
 
-      expect(await dao.create(), HoldingActionResult.success);
-      expect(await dao.create(), HoldingActionResult.alreadyExists);
+      expect(await dao.create('Solaris Capital'), HoldingActionResult.success);
+      expect(
+        await dao.create('Une seconde'),
+        HoldingActionResult.alreadyExists,
+      );
 
+      final created = await db.query('holding_state', columns: const ['name']);
+      expect(created.single['name'], 'Solaris Capital');
       final outsider = catalog.firstWhere(
         (stock) => !initial.contains(stock.ticker),
       );
@@ -200,7 +207,7 @@ void main() {
     () async {
       final dao = await createDao();
       final initialTime = now;
-      expect(await dao.create(), HoldingActionResult.success);
+      expect(await dao.create('Test Holding'), HoldingActionResult.success);
 
       now = initialTime + HoldingConfig.stageDurationMs(0);
       var snapshot = await dao.read();
@@ -257,7 +264,7 @@ void main() {
     'met le palier 0 en pause sans solde négatif puis reprend après complément',
     () async {
       final dao = await createDao();
-      expect(await dao.create(), HoldingActionResult.success);
+      expect(await dao.create('Test Holding'), HoldingActionResult.success);
       final initial = HoldingRules.topTargets([
         for (final stock in catalog)
           HoldingCompanyShare(
@@ -298,6 +305,16 @@ void main() {
       expect(snapshot.sealedTargetCount, 1);
     },
   );
+
+  test('refuse un nom vide ou trop long sans créer la Holding', () async {
+    final dao = await createDao();
+    expect(await dao.create('   '), HoldingActionResult.invalidName);
+    expect(
+      await dao.create(List.filled(41, 'H').join()),
+      HoldingActionResult.invalidName,
+    );
+    expect(await db.query('holding_state'), isEmpty);
+  });
 }
 
 Future<int> _accountBalance(Database db, String accountId) async {

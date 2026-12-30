@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/engine/account_balance_events.dart';
 import '../../../core/engine/game_ticker.dart';
 import '../../wallet/state/wallet_controller.dart';
 import 'rules/pricing/stock_market_config.dart';
@@ -35,6 +36,7 @@ class _BourseModuleState extends State<BourseModule> {
   bool _ownsWalletController = false;
   Object? _initializationError;
   String _loadingMessage = 'Chargement du catalogue...';
+  StreamSubscription<void>? _accountUpdates;
 
   @override
   void initState() {
@@ -89,6 +91,9 @@ class _BourseModuleState extends State<BourseModule> {
         _providers = providers;
         _walletController = walletController;
       });
+      _accountUpdates ??= AccountBalanceEvents.stream.listen((_) {
+        unawaited(_refreshAccounts(providers!));
+      });
       if (providers.isCatchingUp) {
         // Appelé avant le premier rendu : la transaction est réservée avant
         // toute lecture des graphiques et toute action du joueur.
@@ -100,6 +105,20 @@ class _BourseModuleState extends State<BourseModule> {
       if (widget.providers == null) providers?.dispose();
       if (widget.walletController == null) walletController?.dispose();
       if (mounted) setState(() => _initializationError = error);
+    }
+  }
+
+  Future<void> _refreshAccounts(StocksProviders providers) async {
+    try {
+      await providers.refresh(publishMarketUpdate: false);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Solaris stock account refresh',
+        ),
+      );
     }
   }
 
@@ -189,6 +208,7 @@ class _BourseModuleState extends State<BourseModule> {
 
   @override
   void dispose() {
+    unawaited(_accountUpdates?.cancel());
     _ticker?.stop();
     if (_ownsProviders) _providers?.dispose();
     if (_ownsWalletController) _walletController?.dispose();

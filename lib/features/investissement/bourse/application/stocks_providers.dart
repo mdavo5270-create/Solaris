@@ -83,7 +83,7 @@ class StocksProviders extends ChangeNotifier {
     });
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool publishMarketUpdate = true}) async {
     loading = true;
     try {
       final nextQuotes = await api.getQuotes();
@@ -96,7 +96,7 @@ class StocksProviders extends ChangeNotifier {
       positions = nextPositions;
       stocksCashMinor = nextStocksCashMinor;
       checkingCashMinor = nextCheckingCashMinor;
-      MarketUpdateEvents.publish(MarketUpdate.stocks);
+      if (publishMarketUpdate) MarketUpdateEvents.publish(MarketUpdate.stocks);
     } finally {
       loading = false;
       notifyListeners();

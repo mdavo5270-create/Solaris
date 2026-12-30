@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/database/daos/debug_account_credit_dao.dart';
 import '../widgets/profil_widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -48,6 +50,10 @@ class SettingsScreen extends StatelessWidget {
             onPressed: () => _showUnavailable(context),
           ),
           const ProfilSectionTitle('Autres options'),
+          if (kDebugMode) ...[
+            const SizedBox(height: 8),
+            const _DebugCreditAccounts(),
+          ],
           _ActionButton(
             label: 'Évaluer l’application',
             background: ProfilPalette.button,
@@ -78,6 +84,56 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class _DebugCreditAccounts extends StatefulWidget {
+  const _DebugCreditAccounts();
+
+  @override
+  State<_DebugCreditAccounts> createState() => _DebugCreditAccountsState();
+}
+
+class _DebugCreditAccountsState extends State<_DebugCreditAccounts> {
+  final _dao = DebugAccountCreditDao();
+  bool _busy = false;
+
+  Future<void> _credit() async {
+    if (_busy || !kDebugMode) return;
+    setState(() => _busy = true);
+    try {
+      await _dao.creditAllAccountsToDebugCap();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Les cinq comptes sont prêts pour le test.'),
+        ),
+      );
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'Solaris debug account credit',
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Crédit de test impossible : $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _ActionButton(
+    label: _busy
+        ? 'Crédit des comptes en cours…'
+        : 'Mode test : créditer tous les comptes',
+    background: ProfilPalette.button,
+    foreground: ProfilPalette.gold,
+    onPressed: _busy || !kDebugMode ? null : _credit,
   );
 }
 

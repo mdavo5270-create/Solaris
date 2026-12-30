@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../../core/engine/account_balance_events.dart';
 import '../../../core/engine/game_ticker.dart';
 import '../../../core/widgets/mobile_page_frame.dart';
 import 'application/immobilier_controller.dart';
@@ -23,10 +26,15 @@ class _ImmobilierModuleState extends State<ImmobilierModule> {
   ImmobilierController? _controller;
   GameTicker? _ticker;
   Object? _error;
+  late final StreamSubscription<void> _accountUpdates;
 
   @override
   void initState() {
     super.initState();
+    _accountUpdates = AccountBalanceEvents.stream.listen((_) {
+      final controller = _controller;
+      if (controller != null) unawaited(_refreshOnActivate(controller));
+    });
     final controller = widget.controller;
     if (controller != null) {
       _start(controller);
@@ -100,6 +108,7 @@ class _ImmobilierModuleState extends State<ImmobilierModule> {
 
   @override
   void dispose() {
+    unawaited(_accountUpdates.cancel());
     _ticker?.stop();
     if (widget.controller == null) _controller?.dispose();
     super.dispose();

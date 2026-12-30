@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../../core/engine/account_balance_events.dart';
 import 'application/crypto_controller.dart';
 import 'application/crypto_service.dart';
 import 'catalog/crypto_catalog_loader.dart';
@@ -25,10 +28,15 @@ class CryptoModule extends StatefulWidget {
 class _CryptoModuleState extends State<CryptoModule> {
   CryptoController? _controller;
   Object? _error;
+  late final StreamSubscription<void> _accountUpdates;
 
   @override
   void initState() {
     super.initState();
+    _accountUpdates = AccountBalanceEvents.stream.listen((_) {
+      final controller = _controller;
+      if (controller != null) unawaited(_refreshAfterAccountChange(controller));
+    });
     _load();
   }
 
@@ -43,6 +51,10 @@ class _CryptoModuleState extends State<CryptoModule> {
 
   Future<void> _refreshOnActivate(CryptoController controller) async {
     await controller.refresh();
+  }
+
+  Future<void> _refreshAfterAccountChange(CryptoController controller) async {
+    await controller.refresh(publishMarketUpdate: false);
   }
 
   Future<void> _load() async {
@@ -70,6 +82,7 @@ class _CryptoModuleState extends State<CryptoModule> {
 
   @override
   void dispose() {
+    unawaited(_accountUpdates.cancel());
     if (widget.controller == null) _controller?.dispose();
     super.dispose();
   }

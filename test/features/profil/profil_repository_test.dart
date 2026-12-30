@@ -9,6 +9,7 @@ import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
+import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_definition.dart';
@@ -123,6 +124,7 @@ void main() {
       DatabaseMigrationV11.statements,
       DatabaseMigrationV13.statements,
       DatabaseMigrationV14.statements,
+      DatabaseMigrationV15.statements,
     ]) {
       for (final statement in migration) {
         await db.execute(statement);
@@ -396,6 +398,48 @@ void main() {
         BigInt.zero,
       ]);
       expect(after.single['total'], before.single['total']);
+    },
+  );
+
+  test(
+    'la position scellée rejoint Holding sans double compter les actions',
+    () async {
+      await db.insert('holding_state', {
+        'id': 1,
+        'name': 'Solaris',
+        'current_stage': 5,
+        'status': 'active',
+        'stage_started_at_ms': 1,
+        'stage_ends_at_ms': null,
+        'pause_started_at_ms': null,
+        'reserved_budget_minor': 0,
+        'remaining_reserve_minor': 50,
+        'cash_minor': 25,
+        'realized_gains_minor': 0,
+        'realized_losses_minor': 0,
+        'fees_minor': 0,
+        'dividends_total_minor': 0,
+        'acquisition_cost_minor': 0,
+        'created_at_ms': 1,
+        'updated_at_ms': 1,
+      });
+      await db.insert('holding_sealed_positions', {
+        'ticker': 'AAA',
+        'sealed_at_ms': 1,
+      });
+
+      final snapshot = await repository.read();
+      expect(
+        snapshot.netWorthLines.where((line) => line.label == 'Acme (AAA)'),
+        isEmpty,
+      );
+      expect(
+        snapshot.netWorthLines
+            .singleWhere((line) => line.section == 'H. Entreprises')
+            .amountMinor,
+        BigInt.from(275),
+      );
+      expect(NetWorthRules.total(snapshot.netWorthLines), BigInt.from(144675));
     },
   );
 }

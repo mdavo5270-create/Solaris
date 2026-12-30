@@ -6,7 +6,15 @@ import '../../../investissement/bourse/catalog/stocks_catalog_loader.dart';
 import 'holding_dao.dart';
 import 'holding_models.dart';
 
-class HoldingRepository {
+abstract interface class HoldingStore {
+  Future<HoldingSnapshot> read();
+  Future<HoldingActionResult> create(String name);
+  Future<HoldingActionResult> resume();
+  Future<HoldingActionResult> rename(String name);
+  Future<HoldingActionResult> close();
+}
+
+class HoldingRepository implements HoldingStore {
   HoldingRepository({
     Future<Database> Function()? databaseProvider,
     Future<List<StockDefinition>> Function()? catalogProvider,
@@ -31,14 +39,20 @@ class HoldingRepository {
     clock: _clock,
   );
 
+  @override
   Future<HoldingSnapshot> read() async => (await _store).read();
 
-  Future<HoldingActionResult> create() async => (await _store).create();
+  @override
+  Future<HoldingActionResult> create(String name) async =>
+      (await _store).create(name);
 
+  @override
   Future<HoldingActionResult> resume() async => (await _store).resume();
 
+  @override
   Future<HoldingActionResult> rename(String name) async =>
       (await _store).rename(name);
 
+  @override
   Future<HoldingActionResult> close() async => (await _store).close();
 }

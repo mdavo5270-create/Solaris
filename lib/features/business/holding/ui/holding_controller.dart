@@ -6,7 +6,7 @@ import '../data/holding_repository.dart';
 class HoldingController extends ChangeNotifier {
   HoldingController({required this.repository});
 
-  final HoldingRepository repository;
+  final HoldingStore repository;
   HoldingSnapshot? snapshot;
   Object? error;
   bool busy = false;
@@ -40,7 +40,8 @@ class HoldingController extends ChangeNotifier {
     }
   }
 
-  Future<HoldingActionResult> create() => _run(repository.create);
+  Future<HoldingActionResult> create(String name) =>
+      _run(() => repository.create(name));
 
   Future<HoldingActionResult> resume() => _run(repository.resume);
 

@@ -25,7 +25,7 @@ class CryptoController extends ChangeNotifier {
     _timer ??= Timer.periodic(const Duration(minutes: 1), (_) => refresh());
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool publishMarketUpdate = true}) async {
     if (_refreshing || _disposed) return;
     _refreshing = true;
     var refreshed = false;
@@ -40,7 +40,9 @@ class CryptoController extends ChangeNotifier {
     }
     if (!_disposed) {
       notifyListeners();
-      if (refreshed) MarketUpdateEvents.publish(MarketUpdate.crypto);
+      if (refreshed && publishMarketUpdate) {
+        MarketUpdateEvents.publish(MarketUpdate.crypto);
+      }
     }
   }
 

@@ -30,7 +30,11 @@ class HoldingDao {
     });
   }
 
-  Future<HoldingActionResult> create() async {
+  Future<HoldingActionResult> create(String name) async {
+    final normalizedName = name.trim();
+    if (normalizedName.isEmpty || normalizedName.length > 40) {
+      return HoldingActionResult.invalidName;
+    }
     final db = await databaseProvider();
     return db.transaction((txn) async {
       final now = _now();
@@ -79,7 +83,7 @@ class HoldingDao {
       );
       await txn.insert('holding_state', {
         'id': 1,
-        'name': 'Société holding',
+        'name': normalizedName,
         'current_stage': 0,
         'status': 'en_cours',
         'stage_started_at_ms': start,

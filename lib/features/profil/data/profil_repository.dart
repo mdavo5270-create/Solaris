@@ -50,7 +50,7 @@ class ProfilRepository implements ProfilStore {
   Future<ProfilSnapshot> read() async {
     final catalog = await _catalogData;
     final db = await _databaseProvider();
-    return db.transaction((txn) => _read(txn, catalog));
+    return _read(db, catalog);
   }
 
   Future<ProfilSnapshot> _read(
@@ -552,22 +552,18 @@ class ProfilRepository implements ProfilStore {
     var value =
         BigInt.from(states.single['cash_minor']! as int) +
         BigInt.from(states.single['remaining_reserve_minor']! as int);
-    final positions = await db.query('holding_sealed_positions');
-    for (final sealed in positions) {
-      final ticker = sealed['ticker']! as String;
-      final shares = await db.query(
-        'stock_positions',
-        columns: const ['quantity'],
-        where: 'ticker = ?',
-        whereArgs: [ticker],
-      );
-      if (shares.isEmpty) continue;
+    final positions = await db.rawQuery(
+      'SELECT sealed.ticker, positions.quantity '
+      'FROM holding_sealed_positions AS sealed '
+      'JOIN stock_positions AS positions ON positions.ticker = sealed.ticker',
+    );
+    for (final position in positions) {
+      final ticker = position['ticker']! as String;
       final price = marketPrices[ticker];
       if (price == null) {
         throw StateError('Cours absent pour une position Holding : $ticker');
       }
-      value +=
-          BigInt.from(shares.single['quantity']! as int) * BigInt.from(price);
+      value += BigInt.from(position['quantity']! as int) * BigInt.from(price);
     }
     return value;
   }
