@@ -93,6 +93,7 @@ class StocksRepositoryImpl implements StocksRepository {
   Future<List<StockQuote>> getQuotes() async {
     final prices = await dao.getMarketPrices(catalog, config);
     final availableShares = await dao.getAvailableShares();
+    final holdingMarkers = await dao.getHoldingMarkers(catalog);
     final currentTick = await dao.getCurrentTick();
     final ticksPerDay = 24 * 3600 ~/ config.tickSeconds;
     final openingPrices = await dao.getClosestCandleClosePrices(
@@ -109,6 +110,8 @@ class StocksRepositoryImpl implements StocksRepository {
             openingPrices[stock.ticker],
           ),
           availableShares: availableShares[stock.ticker] ?? 0,
+          holdingTarget: holdingMarkers.targets.contains(stock.ticker),
+          sealedByHolding: holdingMarkers.sealed.contains(stock.ticker),
         ),
     ];
   }

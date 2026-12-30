@@ -5,6 +5,7 @@ import '../../../../../core/theme/app_theme.dart';
 import '../../application/stocks_providers.dart';
 import '../../contracts/stocks_api.dart';
 import 'stock_candle_sparkline.dart';
+import 'holding_stock_badge.dart';
 
 class StockCardItem extends StatelessWidget {
   const StockCardItem({
@@ -74,15 +75,29 @@ class StockCardItem extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      stock.ticker,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            stock.ticker,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (quote.holdingTarget || quote.sealedByHolding) ...[
+                          const SizedBox(width: 5),
+                          HoldingStockBadge(
+                            isTarget: quote.holdingTarget,
+                            isSealed: quote.sealedByHolding,
+                            compact: true,
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 3),
                     Text(

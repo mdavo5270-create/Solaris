@@ -57,7 +57,12 @@ class _StockMarketScreenState extends State<StockMarketScreen> {
   Widget build(BuildContext context) {
     // Une société entièrement rachetée quitte le marché public.
     var quotes = widget.providers.quotes
-        .where((quote) => quote.availableShares > 0)
+        .where(
+          (quote) =>
+              quote.availableShares > 0 ||
+              quote.holdingTarget ||
+              quote.sealedByHolding,
+        )
         .toList();
     if (widget.sector != 'Tous') {
       quotes = quotes

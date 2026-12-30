@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_constants.dart';
+import '../../../../core/database/daos/business_dao.dart';
 import '../../../../core/engine/offline_calculator.dart';
 import '../../../wallet/rules/wallet_card_rules.dart';
 import '../catalog/stock_definition.dart';
@@ -12,6 +13,7 @@ import '../rules/dividends/ex_dividend_adjuster.dart';
 import '../rules/pricing/deterministic_random.dart';
 import '../rules/pricing/price_pipeline.dart';
 import '../rules/pricing/stock_market_config.dart';
+import '../../../business/holding/rules/holding_rules.dart';
 import '../rules/market/int_math.dart';
 import '../rules/market/market_engine.dart';
 import '../rules/orders/order_rules.dart';
@@ -282,6 +284,57 @@ GROUP BY candle.ticker
     };
   }
 
+  Future<({Set<String> targets, Set<String> sealed})> getHoldingMarkers(
+    List<StockDefinition> catalog,
+  ) async {
+    final db = await _db;
+    return db.transaction((txn) async {
+      final state = await const BusinessDao().holdingState(txn);
+      final sealed = (await txn.query(
+        'holding_sealed_positions',
+      )).map((row) => row['ticker']! as String).toSet();
+      if (state != null && state['status'] != 'cloturee') {
+        final targets = (await txn.query(
+          'holding_targets',
+        )).map((row) => row['ticker']! as String).toSet();
+        return (targets: targets, sealed: sealed);
+      }
+      final prices = {
+        for (final row in await txn.query(
+          'market_state',
+          columns: const ['ticker', 'price_minor', 'float_shares'],
+        ))
+          row['ticker']! as String: (
+            row['price_minor']! as int,
+            row['float_shares']! as int,
+          ),
+      };
+      final shares = {
+        for (final row in await txn.query(
+          'stock_positions',
+          columns: const ['ticker', 'quantity'],
+        ))
+          row['ticker']! as String: row['quantity']! as int,
+      };
+      final top = HoldingRules.topTargets([
+        for (final stock in catalog)
+          HoldingCompanyShare(
+            ticker: stock.ticker,
+            totalShares: stock.totalShares,
+            floatShares: prices[stock.ticker]?.$2 ?? stock.floatShares,
+            currentPriceMinor:
+                prices[stock.ticker]?.$1 ?? stock.initialPriceMinor,
+            ownedShares: shares[stock.ticker] ?? 0,
+            dividendYieldBps: stock.dividendYieldBps,
+          ),
+      ]);
+      return (
+        targets: top.map((company) => company.ticker).toSet(),
+        sealed: sealed,
+      );
+    });
+  }
+
   Future<Map<String, Object?>?> getPositionRow(String ticker) async {
     final db = await _db;
     final rows = await db.query(
@@ -452,6 +505,11 @@ GROUP BY candle.ticker
   ) async {
     final db = await _db;
     return db.transaction((txn) async {
+      if (await const BusinessDao().isHoldingTickerSealed(txn, stock.ticker)) {
+        return side == OrderSide.buy
+            ? OrderResult.insufficientAvailableShares
+            : OrderResult.insufficientShares;
+      }
       final session = await MarketSession.load(
         txn,
         catalog: [stock],
@@ -665,6 +723,13 @@ GROUP BY candle.ticker
     };
   }
 
+  int _sqliteInt(BigInt value) {
+    if (!value.isValidInt) {
+      throw RangeError('Montant de dividende hors plage SQLite : $value');
+    }
+    return value.toInt();
+  }
+
   /// Rejoue les ticks en mémoire (macro, annonces, agents, carnet, ordres,
   /// dividendes, bougies) puis écrit tout en un seul batch.
   Future<void> _advanceTicks(
@@ -737,6 +802,20 @@ WHERE candle.timeframe = ?
     final createdEntitlements = <String>{};
     final paidStoredEntitlements = <_DividendEntitlement>[];
     final dividendRows = <Map<String, Object?>>[];
+    final holdingLedgerRows = <Map<String, Object?>>[];
+    final sealedTickers = (await txn.query(
+      'holding_sealed_positions',
+    )).map((row) => row['ticker']! as String).toSet();
+    final holdingStateRows = await txn.query(
+      'holding_state',
+      where: "id = 1 AND status != 'cloturee'",
+      limit: 1,
+    );
+    final holdingState = holdingStateRows.isEmpty
+        ? null
+        : holdingStateRows.single;
+    var holdingDividendMinor = BigInt.zero;
+    var businessDividendMinor = BigInt.zero;
     final eventRows = <Map<String, Object?>>[];
     final tickMs = config.tickSeconds * 1000;
     final ordersByTicker = <String, List<LiveOrder>>{};
@@ -785,16 +864,48 @@ WHERE candle.timeframe = ?
           final key = _entitlementKey(stock.ticker, tick);
           final entitlement = entitlements.remove(key);
           if (entitlement != null) {
-            final amountMinor = allowedEarningsMinor(
-              balanceMinor: session.cash + session.reservedCash,
-              earningsMinor:
-                  (BigInt.from(entitlement.shares) *
-                          BigInt.from(entitlement.perShareMinor))
-                      .toInt(),
-              capMinor: session.capMinor,
+            final grossDividend = _sqliteInt(
+              BigInt.from(entitlement.shares) *
+                  BigInt.from(entitlement.perShareMinor),
             );
+            final isSealed =
+                sealedTickers.contains(stock.ticker) && holdingState != null;
+            final amountMinor = isSealed
+                ? grossDividend
+                : allowedEarningsMinor(
+                    balanceMinor: session.cash + session.reservedCash,
+                    earningsMinor: grossDividend,
+                    capMinor: session.capMinor,
+                  );
             if (amountMinor > 0) {
-              session.cash += amountMinor;
+              if (isSealed) {
+                holdingDividendMinor += BigInt.from(amountMinor);
+                businessDividendMinor += BigInt.from(amountMinor);
+                final cashBefore = holdingState['cash_minor']! as int;
+                holdingLedgerRows
+                  ..add({
+                    'event_type': 'dividend_received',
+                    'direction': 'credit',
+                    'amount_minor': amountMinor,
+                    'balance_after_minor': _sqliteInt(
+                      BigInt.from(cashBefore) + BigInt.from(amountMinor),
+                    ),
+                    'ticker': stock.ticker,
+                    'note': 'Dividende reçu sur une position scellée.',
+                    'created_at_ms': atMs,
+                  })
+                  ..add({
+                    'event_type': 'dividend_paid_to_business',
+                    'direction': 'debit',
+                    'amount_minor': amountMinor,
+                    'balance_after_minor': cashBefore,
+                    'ticker': stock.ticker,
+                    'note': 'Dividende versé au Compte Business.',
+                    'created_at_ms': atMs,
+                  });
+              } else {
+                session.cash += amountMinor;
+              }
               dividendRows.add({
                 'ticker': stock.ticker,
                 'amount_minor': amountMinor,
@@ -880,6 +991,40 @@ WHERE candle.timeframe = ?
     }
     for (final row in dividendRows) {
       batch.insert('stock_dividend_ledger', row);
+    }
+    if (holdingState != null && holdingDividendMinor > BigInt.zero) {
+      final businessRows = await txn.query(
+        'bank_accounts',
+        columns: const ['balance_minor'],
+        where: 'id = ?',
+        whereArgs: [DatabaseConstants.accountBusiness],
+        limit: 1,
+      );
+      if (businessRows.isEmpty) {
+        throw StateError('Compte Business introuvable pour le dividende.');
+      }
+      batch.update('holding_state', {
+        'cash_minor': holdingState['cash_minor']! as int,
+        'dividends_total_minor': _sqliteInt(
+          BigInt.from(holdingState['dividends_total_minor']! as int) +
+              holdingDividendMinor,
+        ),
+        'updated_at_ms': updatedAt,
+      }, where: 'id = 1');
+      batch.update(
+        'bank_accounts',
+        {
+          'balance_minor': _sqliteInt(
+            BigInt.from(businessRows.single['balance_minor']! as int) +
+                businessDividendMinor,
+          ),
+        },
+        where: 'id = ?',
+        whereArgs: [DatabaseConstants.accountBusiness],
+      );
+      for (final row in holdingLedgerRows) {
+        batch.insert('holding_ledger', row);
+      }
     }
     for (final row in eventRows) {
       batch.insert('stock_events_ledger', row);

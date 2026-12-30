@@ -41,11 +41,15 @@ class StockQuote {
     required this.priceMinor,
     required this.change24hBps,
     int? availableShares,
+    this.holdingTarget = false,
+    this.sealedByHolding = false,
   }) : _availableShares = availableShares;
 
   final StockDefinition stock;
   final int priceMinor;
   final int change24hBps;
+  final bool holdingTarget;
+  final bool sealedByHolding;
   final int? _availableShares;
   int get availableShares => _availableShares ?? stock.floatShares;
 }

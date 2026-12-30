@@ -4,5 +4,5 @@ class DatabaseConstants {
   static const String accountCrypto = 'acc_crypto';
   static const String accountImmobilier = 'acc_immo';
   static const String accountBusiness = 'acc_business';
-  static const int dbVersion = 13;
+  static const int dbVersion = 14;
 }

@@ -12,6 +12,7 @@ import '../widgets/order_bottom_sheet.dart';
 import '../widgets/price_candle_chart.dart';
 import '../widgets/stock_insights.dart';
 import '../widgets/stock_chart_data.dart';
+import '../widgets/holding_stock_badge.dart';
 
 class StockDetailScreen extends StatefulWidget {
   const StockDetailScreen({
@@ -95,6 +96,8 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                       stock: stock,
                       priceMinor: quote.priceMinor,
                       previousCloseMinor: previousClose,
+                      holdingTarget: quote.holdingTarget,
+                      sealedByHolding: quote.sealedByHolding,
                     ),
                   ),
                   _DailyRangeLabels(
@@ -231,7 +234,9 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                                 borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                            onPressed: widget.providers.isCatchingUp
+                            onPressed:
+                                widget.providers.isCatchingUp ||
+                                    quote.sealedByHolding
                                 ? null
                                 : () => _openOrder(
                                     context,
@@ -239,8 +244,10 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                                     stock,
                                     OrderSide.buy,
                                   ),
-                            child: const Text(
-                              'Acheter',
+                            child: Text(
+                              quote.sealedByHolding
+                                  ? 'Géré par la Holding'
+                                  : 'Acheter',
                               style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                           ),
@@ -430,6 +437,8 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                       stock: stock,
                       priceMinor: quote.priceMinor,
                       previousCloseMinor: quote.priceMinor - changeMinor,
+                      holdingTarget: quote.holdingTarget,
+                      sealedByHolding: quote.sealedByHolding,
                     ),
                   ),
                   _DailyRangeLabels(
@@ -588,15 +597,19 @@ class _StockPositionDetailScreenState extends State<StockPositionDetailScreen> {
                             foregroundColor: Colors.black,
                             minimumSize: const Size.fromHeight(52),
                           ),
-                          onPressed: widget.providers.isCatchingUp
+                          onPressed:
+                              widget.providers.isCatchingUp ||
+                                  quote.sealedByHolding
                               ? null
                               : () => _openPositionOrder(
                                   context,
                                   position,
                                   OrderSide.sell,
                                 ),
-                          child: const Text(
-                            'Vendre',
+                          child: Text(
+                            quote.sealedByHolding
+                                ? 'Géré par la Holding'
+                                : 'Vendre',
                             style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
@@ -1063,11 +1076,15 @@ class _StockIntro extends StatelessWidget {
     required this.stock,
     required this.priceMinor,
     required this.previousCloseMinor,
+    required this.holdingTarget,
+    required this.sealedByHolding,
   });
 
   final StockDefinition stock;
   final int priceMinor;
   final int previousCloseMinor;
+  final bool holdingTarget;
+  final bool sealedByHolding;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1105,9 +1122,22 @@ class _StockIntro extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 3),
-            Text(
-              stock.ticker,
-              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            Row(
+              children: [
+                Text(
+                  stock.ticker,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                ),
+                if (holdingTarget || sealedByHolding) ...[
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: HoldingStockBadge(
+                      isTarget: holdingTarget,
+                      isSealed: sealedByHolding,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),

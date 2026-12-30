@@ -99,6 +99,10 @@ class ProfilRepository implements ProfilStore {
     ];
 
     final stockRows = await db.query('stock_positions');
+    final sealedStockRows = await db.query('holding_sealed_positions');
+    final sealedStockTickers = sealedStockRows
+        .map((row) => row['ticker']! as String)
+        .toSet();
     final stockMarket = {
       for (final row in await db.query(
         'market_state',
@@ -110,6 +114,7 @@ class ProfilRepository implements ProfilStore {
       for (final stock in catalog.stocks) stock.ticker: stock,
     };
     final heldShares = <String, int>{};
+    var personalStockCount = 0;
     for (final row in stockRows) {
       final ticker = row['ticker']! as String;
       final stock = stocksByTicker[ticker];
@@ -117,6 +122,8 @@ class ProfilRepository implements ProfilStore {
       final quantity = row['quantity']! as int;
       if (quantity <= 0) continue;
       heldShares[ticker] = quantity;
+      if (sealedStockTickers.contains(ticker)) continue;
+      personalStockCount++;
       final price = stockMarket[ticker] ?? stock.initialPriceMinor;
       netWorth.add(
         ProfilValueLine(
@@ -127,7 +134,7 @@ class ProfilRepository implements ProfilStore {
         ),
       );
     }
-    if (heldShares.isEmpty) {
+    if (personalStockCount == 0) {
       netWorth.add(
         ProfilValueLine(
           section: 'C. Actions',
@@ -328,8 +335,8 @@ class ProfilRepository implements ProfilStore {
     netWorth.add(
       ProfilValueLine(
         section: 'H. Entreprises',
-        label: 'Entreprises',
-        amountMinor: BigInt.zero,
+        label: 'Société Holding',
+        amountMinor: await _holdingValueMinor(db, stockMarket),
         category: ProfilFortuneCategory.business,
       ),
     );
@@ -529,5 +536,39 @@ class ProfilRepository implements ProfilStore {
       throw StateError('État des emplacements Business absent.');
     }
     return rows.single['slots_owned']! as int;
+  }
+
+  Future<BigInt> _holdingValueMinor(
+    DatabaseExecutor db,
+    Map<String, int> marketPrices,
+  ) async {
+    final states = await db.query(
+      'holding_state',
+      columns: const ['cash_minor', 'remaining_reserve_minor'],
+      where: "id = 1 AND status != 'cloturee'",
+      limit: 1,
+    );
+    if (states.isEmpty) return BigInt.zero;
+    var value =
+        BigInt.from(states.single['cash_minor']! as int) +
+        BigInt.from(states.single['remaining_reserve_minor']! as int);
+    final positions = await db.query('holding_sealed_positions');
+    for (final sealed in positions) {
+      final ticker = sealed['ticker']! as String;
+      final shares = await db.query(
+        'stock_positions',
+        columns: const ['quantity'],
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      );
+      if (shares.isEmpty) continue;
+      final price = marketPrices[ticker];
+      if (price == null) {
+        throw StateError('Cours absent pour une position Holding : $ticker');
+      }
+      value +=
+          BigInt.from(shares.single['quantity']! as int) * BigInt.from(price);
+    }
+    return value;
   }
 }

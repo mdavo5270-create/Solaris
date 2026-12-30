@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/daos/business_dao.dart';
 import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../contracts/trading_api.dart';
@@ -90,6 +91,13 @@ class TradingDao implements TradingApi {
     txn,
     session,
   ) async {
+    if (await const BusinessDao().isHoldingTickerSealed(txn, r.ticker)) {
+      return OrderPreview(
+        error: r.side == OrderSide.buy
+            ? OrderResult.insufficientAvailableShares
+            : OrderResult.insufficientShares,
+      );
+    }
     if (r.quantity <= 0 ||
         BigInt.from(session.asset(r.ticker).state.priceMinor) *
                 BigInt.from(r.quantity) >
@@ -134,6 +142,9 @@ class TradingDao implements TradingApi {
   @override
   Future<int> maxQuantity(OrderRequest r, {int? budgetMinor}) =>
       _session(r.ticker, (txn, session) async {
+        if (await const BusinessDao().isHoldingTickerSealed(txn, r.ticker)) {
+          return 0;
+        }
         if (r.side == OrderSide.sell) {
           final free = session.freeShares(r.ticker);
           return free < 0 ? 0 : free;
@@ -165,7 +176,15 @@ class TradingDao implements TradingApi {
     session,
   ) async {
     final now = _now();
-    final error = _validate(session, r);
+    final sealed = await const BusinessDao().isHoldingTickerSealed(
+      txn,
+      r.ticker,
+    );
+    final error = sealed
+        ? (r.side == OrderSide.buy
+              ? OrderResult.insufficientAvailableShares
+              : OrderResult.insufficientShares)
+        : _validate(session, r);
     final order = LiveOrder(
       ticker: r.ticker,
       side: r.side,

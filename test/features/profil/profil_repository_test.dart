@@ -8,6 +8,7 @@ import 'package:solaris/core/database/migrations/database_migration_v9.dart';
 import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
+import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_definition.dart';
@@ -121,6 +122,7 @@ void main() {
       DatabaseMigrationV10.statements,
       DatabaseMigrationV11.statements,
       DatabaseMigrationV13.statements,
+      DatabaseMigrationV14.statements,
     ]) {
       for (final statement in migration) {
         await db.execute(statement);

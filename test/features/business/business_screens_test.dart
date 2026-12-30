@@ -150,8 +150,9 @@ void main() {
     expect(find.text('Chaîne Alimentaire'), findsOneWidget);
     expect(find.text('Bâtiment et Logistique'), findsOneWidget);
     final buttons = tester.widgetList<FilledButton>(find.byType(FilledButton));
-    expect(buttons, hasLength(3));
-    expect(buttons.every((b) => b.onPressed == null), isTrue);
+    expect(find.text('Voir les conditions de création'), findsOneWidget);
+    expect(buttons, hasLength(4));
+    expect(buttons.where((button) => button.onPressed != null), hasLength(1));
   });
 
   testWidgets('Dépôt puis Retrait avec écran de réussite', (tester) async {

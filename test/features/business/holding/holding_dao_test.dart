@@ -1,0 +1,311 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:solaris/core/database/database_constants.dart';
+import 'package:solaris/core/database/migrations/database_migration_v1.dart';
+import 'package:solaris/core/database/migrations/database_migration_v11.dart';
+import 'package:solaris/core/database/migrations/database_migration_v12.dart';
+import 'package:solaris/core/database/migrations/database_migration_v13.dart';
+import 'package:solaris/core/database/migrations/database_migration_v14.dart';
+import 'package:solaris/core/database/migrations/database_migration_v2.dart';
+import 'package:solaris/core/database/migrations/database_migration_v3.dart';
+import 'package:solaris/core/database/seeds/initial_data.dart';
+import 'package:solaris/features/business/holding/data/holding_dao.dart';
+import 'package:solaris/features/business/holding/data/holding_models.dart';
+import 'package:solaris/features/business/holding/rules/holding_config.dart';
+import 'package:solaris/features/business/holding/rules/holding_rules.dart';
+import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
+
+void main() {
+  late Database db;
+  late List<StockDefinition> catalog;
+  late int now;
+
+  Future<void> run(Database database, List<String> statements) async {
+    for (final statement in statements) {
+      await database.execute(statement);
+    }
+  }
+
+  Future<HoldingDao> createDao() async => HoldingDao(
+    catalog: catalog,
+    databaseProvider: () async => db,
+    clock: () => now,
+  );
+
+  setUp(() async {
+    ffi.sqfliteFfiInit();
+    now = 1_700_000_000_000;
+    db = await ffi.databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    for (final migration in [
+      DatabaseMigrationV1.statements,
+      DatabaseMigrationV2.statements,
+      DatabaseMigrationV3.statements,
+      DatabaseMigrationV11.statements,
+      DatabaseMigrationV12.statements,
+      DatabaseMigrationV13.statements,
+      DatabaseMigrationV14.statements,
+    ]) {
+      await run(db, migration);
+    }
+    await InitialData.seedIfNeeded(db);
+    final catalogJson =
+        jsonDecode(File('assets/catalogs/stocks.json').readAsStringSync())
+            as Map<String, dynamic>;
+    catalog = [
+      for (final item in catalogJson['stocks'] as List<dynamic>)
+        StockDefinition.fromJson(item as Map<String, dynamic>),
+    ];
+
+    final top = HoldingRules.topTargets([
+      for (final stock in catalog)
+        HoldingCompanyShare(
+          ticker: stock.ticker,
+          totalShares: stock.totalShares,
+          floatShares: stock.floatShares,
+          currentPriceMinor: stock.initialPriceMinor,
+          ownedShares: 0,
+          dividendYieldBps: stock.dividendYieldBps,
+        ),
+    ]);
+    final targetTickers = top.map((company) => company.ticker).toSet();
+    for (final stock in catalog) {
+      final owned = targetTickers.contains(stock.ticker)
+          ? HoldingRules.minRequiredShares(stock.floatShares)
+          : 0;
+      await db.insert('market_state', {
+        'ticker': stock.ticker,
+        'price_minor': stock.initialPriceMinor,
+        'tick': 0,
+        'seed': 1,
+        'updated_at': now,
+        'float_shares': stock.floatShares,
+        'available_shares': stock.floatShares - owned,
+      });
+      if (owned > 0) {
+        await db.insert('stock_positions', {
+          'ticker': stock.ticker,
+          'quantity': owned,
+          'average_cost_minor': stock.initialPriceMinor,
+        });
+      }
+    }
+    final marked = [
+      for (final company in top)
+        HoldingCompanyShare(
+          ticker: company.ticker,
+          totalShares: company.totalShares,
+          floatShares: company.floatShares,
+          currentPriceMinor: company.currentPriceMinor,
+          ownedShares: HoldingRules.minRequiredShares(company.floatShares),
+          dividendYieldBps: company.dividendYieldBps,
+        ),
+    ];
+    final stockBalance = HoldingRules.requiredStockCashMinor(marked).toInt();
+    await db.update(
+      'bank_accounts',
+      {'balance_minor': stockBalance},
+      where: 'id = ?',
+      whereArgs: [DatabaseConstants.accountStocks],
+    );
+    await db.update(
+      'bank_accounts',
+      {'balance_minor': HoldingConfig.businessCashRequiredMinor},
+      where: 'id = ?',
+      whereArgs: [DatabaseConstants.accountBusiness],
+    );
+  });
+
+  tearDown(() => db.close());
+
+  test('la migration v13→v14 préserve le portefeuille existant', () async {
+    final oldDatabase = await ffi.databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(oldDatabase.close);
+    for (final migration in [
+      DatabaseMigrationV1.statements,
+      DatabaseMigrationV2.statements,
+      DatabaseMigrationV3.statements,
+      DatabaseMigrationV11.statements,
+      DatabaseMigrationV12.statements,
+      DatabaseMigrationV13.statements,
+    ]) {
+      await run(oldDatabase, migration);
+    }
+    await InitialData.seedIfNeeded(oldDatabase);
+    await oldDatabase.insert('stock_positions', {
+      'ticker': 'KEEP',
+      'quantity': 123,
+      'average_cost_minor': 456789,
+    });
+
+    await run(oldDatabase, DatabaseMigrationV14.statements);
+
+    final existing = await oldDatabase.query(
+      'stock_positions',
+      where: 'ticker = ?',
+      whereArgs: ['KEEP'],
+    );
+    expect(existing.single['quantity'], 123);
+    expect(existing.single['average_cost_minor'], 456789);
+    expect(await oldDatabase.query('holding_state'), isEmpty);
+    expect(await oldDatabase.query('holding_targets'), isEmpty);
+  });
+
+  test(
+    'fige exactement le Top 40 initial et interdit une seconde création',
+    () async {
+      final dao = await createDao();
+      final initial = HoldingRules.topTargets([
+        for (final stock in catalog)
+          HoldingCompanyShare(
+            ticker: stock.ticker,
+            totalShares: stock.totalShares,
+            floatShares: stock.floatShares,
+            currentPriceMinor: stock.initialPriceMinor,
+            ownedShares: HoldingRules.minRequiredShares(stock.floatShares),
+            dividendYieldBps: stock.dividendYieldBps,
+          ),
+      ]).map((company) => company.ticker).toList();
+
+      expect(await dao.create(), HoldingActionResult.success);
+      expect(await dao.create(), HoldingActionResult.alreadyExists);
+
+      final outsider = catalog.firstWhere(
+        (stock) => !initial.contains(stock.ticker),
+      );
+      await db.update(
+        'market_state',
+        {'price_minor': outsider.initialPriceMinor * 1000},
+        where: 'ticker = ?',
+        whereArgs: [outsider.ticker],
+      );
+      final snapshot = await dao.read();
+      expect(snapshot.targets.map((target) => target.ticker), initial);
+      expect(snapshot.targets, hasLength(40));
+      expect(await db.query('holding_targets'), hasLength(40));
+    },
+  );
+
+  test(
+    'acquiert les 40 titres sur 720 minutes, enchaîne les paliers et clôture',
+    () async {
+      final dao = await createDao();
+      final initialTime = now;
+      expect(await dao.create(), HoldingActionResult.success);
+
+      now = initialTime + HoldingConfig.stageDurationMs(0);
+      var snapshot = await dao.read();
+      expect(snapshot.currentStage, 1);
+      expect(snapshot.sealedTargetCount, 40);
+      for (final target in snapshot.targets) {
+        final rows = await db.query(
+          'stock_positions',
+          columns: const ['quantity'],
+          where: 'ticker = ?',
+          whereArgs: [target.ticker],
+        );
+        expect(rows.single['quantity'], target.floatShares);
+      }
+
+      for (final duration in HoldingConfig.stageDurationsMinutes.skip(1)) {
+        now += duration * 60 * 1000;
+        snapshot = await dao.read();
+      }
+      expect(snapshot.currentStage, 5);
+      expect(snapshot.status, 'active');
+      expect(snapshot.stageEndsAtMs, isNull);
+
+      final currentValue = snapshot.targets.fold(
+        BigInt.zero,
+        (total, target) =>
+            total +
+            BigInt.from(target.floatShares) *
+                BigInt.from(target.currentPriceMinor),
+      );
+      final expectedRefund = HoldingRules.closureRefundMinor(currentValue);
+      final businessBefore = await _accountBalance(
+        db,
+        DatabaseConstants.accountBusiness,
+      );
+      final treasury = snapshot.cashMinor;
+      expect(await dao.close(), HoldingActionResult.success);
+      final businessAfter = await _accountBalance(
+        db,
+        DatabaseConstants.accountBusiness,
+      );
+      expect(businessAfter - businessBefore, treasury + expectedRefund.toInt());
+      expect(await db.query('holding_sealed_positions'), isEmpty);
+      expect(await db.query('stock_positions'), hasLength(40));
+      expect((await dao.read()).status, 'cloturee');
+      await expectLater(
+        db.update('holding_ledger', {'note': 'mutated'}),
+        throwsA(anything),
+      );
+    },
+  );
+
+  test(
+    'met le palier 0 en pause sans solde négatif puis reprend après complément',
+    () async {
+      final dao = await createDao();
+      expect(await dao.create(), HoldingActionResult.success);
+      final initial = HoldingRules.topTargets([
+        for (final stock in catalog)
+          HoldingCompanyShare(
+            ticker: stock.ticker,
+            totalShares: stock.totalShares,
+            floatShares: stock.floatShares,
+            currentPriceMinor: stock.initialPriceMinor,
+            ownedShares: HoldingRules.minRequiredShares(stock.floatShares),
+            dividendYieldBps: stock.dividendYieldBps,
+          ),
+      ]);
+      final firstTicker = initial.first.ticker;
+      final stock = catalog.firstWhere((item) => item.ticker == firstTicker);
+      await db.update(
+        'market_state',
+        {'price_minor': stock.initialPriceMinor * 1000},
+        where: 'ticker = ?',
+        whereArgs: [firstTicker],
+      );
+      now += 18 * 60 * 1000;
+      var snapshot = await dao.read();
+      expect(snapshot.status, 'en_pause');
+      expect(snapshot.missingForResumeMinor, greaterThan(BigInt.zero));
+      expect(
+        await _accountBalance(db, DatabaseConstants.accountStocks),
+        greaterThanOrEqualTo(0),
+      );
+
+      final missing = snapshot.missingForResumeMinor.toInt();
+      await db.rawUpdate(
+        'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
+        [missing, DatabaseConstants.accountStocks],
+      );
+      expect(await dao.resume(), HoldingActionResult.success);
+      now += 18 * 60 * 1000;
+      snapshot = await dao.read();
+      expect(snapshot.status, 'en_cours');
+      expect(snapshot.sealedTargetCount, 1);
+    },
+  );
+}
+
+Future<int> _accountBalance(Database db, String accountId) async {
+  final rows = await db.query(
+    'bank_accounts',
+    columns: const ['balance_minor'],
+    where: 'id = ?',
+    whereArgs: [accountId],
+  );
+  return rows.single['balance_minor']! as int;
+}
