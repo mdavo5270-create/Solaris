@@ -1,18 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/holding_models.dart';
 import '../data/holding_repository.dart';
 
 class HoldingController extends ChangeNotifier {
-  HoldingController({required this.repository});
+  HoldingController({required this.repository}) {
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _refreshWhenProgressing(),
+    );
+  }
 
   final HoldingStore repository;
   HoldingSnapshot? snapshot;
   Object? error;
   bool busy = false;
   bool _disposed = false;
+  bool _refreshing = false;
+  late final Timer _refreshTimer;
 
   Future<void> refresh() async {
+    if (_refreshing) return;
+    _refreshing = true;
     try {
       snapshot = await repository.read();
       error = null;
@@ -20,7 +31,27 @@ class HoldingController extends ChangeNotifier {
       error = caught;
       rethrow;
     } finally {
+      _refreshing = false;
       if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> _refreshWhenProgressing() async {
+    final current = snapshot;
+    if (_disposed ||
+        _refreshing ||
+        busy ||
+        current == null ||
+        !current.holdingExists ||
+        current.status != 'en_cours' ||
+        (current.currentStage ?? 5) >= 5) {
+      return;
+    }
+    try {
+      await refresh();
+    } catch (_) {
+      // refresh() stores the error for the screen; the periodic timer must not
+      // create an unhandled asynchronous error.
     }
   }
 
@@ -53,6 +84,7 @@ class HoldingController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _refreshTimer.cancel();
     super.dispose();
   }
 }

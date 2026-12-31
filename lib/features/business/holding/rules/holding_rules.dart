@@ -163,6 +163,32 @@ abstract final class HoldingRules {
         (indexValueMinor - indexBasisMinor) * portfolioBasisMinor;
   }
 
+  static bool portfolioOutperformsIndex({
+    required BigInt currentPortfolioValueMinor,
+    required BigInt actualNetIncomeMinor,
+    required BigInt portfolioBasisMinor,
+    required BigInt indexValueMinor,
+    required BigInt indexBasisMinor,
+  }) => outperformsIndex(
+    portfolioValueMinor: currentPortfolioValueMinor + actualNetIncomeMinor,
+    portfolioBasisMinor: portfolioBasisMinor,
+    indexValueMinor: indexValueMinor,
+    indexBasisMinor: indexBasisMinor,
+  );
+
+  static double progressRatio(
+    BigInt value,
+    BigInt maximum, {
+    required bool ready,
+  }) {
+    if (maximum <= BigInt.zero) return ready ? 1 : 0;
+    if (value <= BigInt.zero) return 0;
+    if (value >= maximum) return 1;
+    const scale = 1000000;
+    final scaled = value * BigInt.from(scale) ~/ maximum;
+    return scaled.toDouble() / scale;
+  }
+
   static String exactLira(BigInt minor) {
     final value = minor.abs();
     final whole = value ~/ BigInt.from(100);

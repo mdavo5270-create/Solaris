@@ -25,9 +25,40 @@ class HoldingDao {
     final db = await databaseProvider();
     return db.transaction((txn) async {
       final now = _now();
+      await _reconcileSealState(txn, now);
       await _advance(txn, now);
       return _read(txn, now);
     });
+  }
+
+  Future<void> _pauseAcquisition(
+    Transaction txn, {
+    required int now,
+    required int acquired,
+    required int duration,
+    required String ticker,
+    required BigInt amountMinor,
+    required int reserveMinor,
+    required String note,
+  }) async {
+    final adjustedStart = now - acquired * duration ~/ HoldingConfig.topCount;
+    await txn.update('holding_state', {
+      'status': 'en_pause',
+      'pause_started_at_ms': now,
+      'stage_started_at_ms': adjustedStart,
+      'stage_ends_at_ms': adjustedStart + duration,
+      'updated_at_ms': now,
+    }, where: 'id = 1');
+    await _insertLedger(
+      txn,
+      type: 'acquisition_paused',
+      direction: 'information',
+      amount: _sqliteInt(amountMinor),
+      balanceAfter: BigInt.from(reserveMinor),
+      ticker: ticker,
+      note: note,
+      atMs: now,
+    );
   }
 
   Future<HoldingActionResult> create(String name) async {
@@ -150,15 +181,15 @@ class HoldingDao {
       if (targets.isEmpty) return HoldingActionResult.unavailable;
       final next = targets.single;
       final ticker = next['ticker']! as String;
-      final market = await txn.query(
+      final marketRows = await txn.query(
         'market_state',
-        columns: const ['price_minor'],
+        columns: const ['price_minor', 'available_shares'],
         where: 'ticker = ?',
         whereArgs: [ticker],
       );
-      final price = market.isEmpty
-          ? next['ref_price_minor']! as int
-          : market.single['price_minor']! as int;
+      if (marketRows.isEmpty) return HoldingActionResult.unavailable;
+      final market = marketRows.single;
+      final price = market['price_minor']! as int;
       final positions = await txn.query(
         'stock_positions',
         columns: const ['quantity'],
@@ -169,6 +200,9 @@ class HoldingDao {
           ? 0
           : positions.single['quantity']! as int;
       final missing = math.max(0, (next['float_shares']! as int) - owned);
+      if (missing > (market['available_shares']! as int)) {
+        return HoldingActionResult.unavailable;
+      }
       final cost = BigInt.from(price) * BigInt.from(missing);
       final reserve = BigInt.from(state['remaining_reserve_minor']! as int);
       final topUp = cost > reserve ? cost - reserve : BigInt.zero;
@@ -403,6 +437,31 @@ class HoldingDao {
     final sealedTickers = sealedRows
         .map((row) => row['ticker']! as String)
         .toSet();
+    final pauseRows = state?['status'] == 'en_pause'
+        ? await db.query(
+            'holding_ledger',
+            columns: const ['ticker', 'note'],
+            where: "event_type = 'acquisition_paused'",
+            orderBy: 'id DESC',
+            limit: 1,
+          )
+        : const <Map<String, Object?>>[];
+    final pauseTicker = pauseRows.isEmpty
+        ? null
+        : pauseRows.single['ticker'] as String?;
+    final pauseNote = pauseRows.isEmpty
+        ? null
+        : pauseRows.single['note'] as String?;
+    final pausePriceMatch = pauseNote == null
+        ? null
+        : RegExp(r'\[cours_minor=(\d+)\]').firstMatch(pauseNote);
+    final pausePrice = pausePriceMatch == null
+        ? null
+        : int.tryParse(pausePriceMatch.group(1)!);
+    final displayPauseNote = pauseNote?.replaceAll(
+      RegExp(r' ?\[cours_minor=\d+\]'),
+      '',
+    );
     final currentTargets = state == null
         ? targets
         : [
@@ -439,7 +498,57 @@ class HoldingDao {
       dividendsTotalMinor: state?['dividends_total_minor'] as int? ?? 0,
       acquisitionCostMinor: state?['acquisition_cost_minor'] as int? ?? 0,
       nowMs: now,
+      pauseTicker: pauseTicker,
+      pausePriceMinor: pausePrice,
+      pauseNote: displayPauseNote,
     );
+  }
+
+  Future<void> _reconcileSealState(DatabaseExecutor db, int now) async {
+    final state = await _businessDao.holdingState(db);
+    if (state == null || state['status'] == 'cloturee') return;
+    final targetRows = await db.query('holding_targets');
+    final sealedRows = await db.query('holding_sealed_positions');
+    final sealedAtByTicker = {
+      for (final row in sealedRows)
+        row['ticker']! as String: row['sealed_at_ms']! as int,
+    };
+    final sealedTickers = {
+      for (final row in sealedRows) row['ticker']! as String,
+    };
+    for (final target in targetRows) {
+      final ticker = target['ticker']! as String;
+      final targetSealed = target['status'] == 'scelle';
+      final positionSealed = sealedTickers.contains(ticker);
+      if (targetSealed == positionSealed) continue;
+
+      await _insertLedger(
+        db,
+        type: 'seal_state_reconciled',
+        direction: 'information',
+        amount: 0,
+        balanceAfter: BigInt.from(state['remaining_reserve_minor']! as int),
+        ticker: ticker,
+        note: positionSealed
+            ? 'Divergence réparée : position scellée répercutée dans holding_targets.'
+            : 'Divergence réparée : cible scellée ajoutée à holding_sealed_positions.',
+        atMs: now,
+      );
+      if (positionSealed) {
+        await db.update(
+          'holding_targets',
+          {'status': 'scelle', 'sealed_at_ms': sealedAtByTicker[ticker] ?? now},
+          where: 'ticker = ?',
+          whereArgs: [ticker],
+        );
+      } else {
+        await db.insert('holding_sealed_positions', {
+          'ticker': ticker,
+          'sealed_at_ms': target['sealed_at_ms'] as int? ?? now,
+        });
+        sealedTickers.add(ticker);
+      }
+    }
   }
 
   Future<List<HoldingCompanyShare>> _companies(DatabaseExecutor db) async {
@@ -512,7 +621,7 @@ class HoldingDao {
         'holding_targets',
         where: "status = 'scelle'",
       );
-      final acquired = acquiredRows.length;
+      var acquired = acquiredRows.length;
       final dueRows = await txn.query(
         'holding_targets',
         where: "status = 'en_attente'",
@@ -527,6 +636,20 @@ class HoldingDao {
           where: 'ticker = ?',
           whereArgs: [ticker],
         );
+        if (marketRows.isEmpty) {
+          await _pauseAcquisition(
+            txn,
+            now: now,
+            acquired: acquired,
+            duration: duration,
+            ticker: ticker,
+            amountMinor: BigInt.zero,
+            reserveMinor: reserve,
+            note:
+                'Cours indisponible pour $ticker ; acquisition mise en pause.',
+          );
+          return;
+        }
         final market = marketRows.single;
         final price = market['price_minor']! as int;
         final sharesRows = await txn.query(
@@ -541,31 +664,39 @@ class HoldingDao {
         final missing = math.max(0, (target['float_shares']! as int) - owned);
         final cost = BigInt.from(price) * BigInt.from(missing);
         if (cost > BigInt.from(reserve)) {
-          final adjustedStart =
-              now - acquired * duration ~/ HoldingConfig.topCount;
-          await txn.update('holding_state', {
-            'status': 'en_pause',
-            'pause_started_at_ms': now,
-            'stage_started_at_ms': adjustedStart,
-            'stage_ends_at_ms': adjustedStart + duration,
-            'updated_at_ms': now,
-          }, where: 'id = 1');
-          await _insertLedger(
+          await _pauseAcquisition(
             txn,
-            type: 'acquisition_paused',
-            direction: 'information',
-            amount: _sqliteInt(cost - BigInt.from(reserve)),
-            balanceAfter: BigInt.from(reserve),
+            now: now,
+            acquired: acquired,
+            duration: duration,
             ticker: ticker,
-            note: 'Fonds insuffisants pour terminer cette acquisition.',
-            atMs: now,
+            amountMinor: cost - BigInt.from(reserve),
+            reserveMinor: reserve,
+            note:
+                'Fonds insuffisants pour acquérir $ticker au cours de '
+                '${HoldingRules.exactLira(BigInt.from(price))}. '
+                '[cours_minor=$price]',
           );
           return;
         }
         final costInt = _sqliteInt(cost);
         final available = market['available_shares']! as int;
         if (missing > available) {
-          throw StateError('Flottant insuffisant pour acquérir $ticker.');
+          await _pauseAcquisition(
+            txn,
+            now: now,
+            acquired: acquired,
+            duration: duration,
+            ticker: ticker,
+            amountMinor: BigInt.zero,
+            reserveMinor: reserve,
+            note:
+                'Parts insuffisantes pour $ticker au cours de '
+                '${HoldingRules.exactLira(BigInt.from(price))} : '
+                '$missing manquantes, $available disponibles. '
+                '[cours_minor=$price]',
+          );
+          return;
         }
         if (missing > 0) {
           final nextShares = owned + missing;
@@ -630,20 +761,22 @@ class HoldingDao {
           note: 'Acquisition au cours courant et scellement immédiat.',
           atMs: now,
         );
+        acquired++;
       }
       state = await _businessDao.holdingState(txn);
       final remainingTargets = await txn.query(
         'holding_targets',
         where: "status != 'scelle'",
       );
-      if (remainingTargets.isEmpty && now >= (ends ?? now)) {
+      if (remainingTargets.isEmpty) {
+        final stageOneStart = now >= (ends ?? now) ? ends ?? now : now;
         final leftover = state!['remaining_reserve_minor']! as int;
         final cash = state['cash_minor']! as int;
         await txn.update('holding_state', {
           'current_stage': 1,
           'status': 'en_cours',
-          'stage_started_at_ms': ends ?? now,
-          'stage_ends_at_ms': (ends ?? now) + HoldingConfig.stageDurationMs(1),
+          'stage_started_at_ms': stageOneStart,
+          'stage_ends_at_ms': stageOneStart + HoldingConfig.stageDurationMs(1),
           'remaining_reserve_minor': 0,
           'cash_minor': cash + leftover,
           'updated_at_ms': now,
@@ -660,7 +793,7 @@ class HoldingDao {
           );
         }
         stage = 1;
-        started = ends ?? now;
+        started = stageOneStart;
         ends = started + HoldingConfig.stageDurationMs(stage);
       } else {
         return;

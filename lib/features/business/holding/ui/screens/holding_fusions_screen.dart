@@ -72,30 +72,42 @@ class HoldingFusionsScreen extends StatelessWidget {
                 _ConditionProgress(
                   label: '40 titres marqués · HLD',
                   detail: 'Au moins 5 % des parts disponibles sur chacun',
-                  value: conditions.markedCompanies,
-                  maximum: HoldingConfig.topCount,
+                  valueLabel:
+                      '${conditions.markedCompanies}/${HoldingConfig.topCount}',
+                  progress: HoldingRules.progressRatio(
+                    BigInt.from(conditions.markedCompanies),
+                    BigInt.from(HoldingConfig.topCount),
+                    ready: conditions.markedCompaniesReady,
+                  ),
                   ready: conditions.markedCompaniesReady,
                 ),
                 const SizedBox(height: 18),
                 _ConditionProgress(
                   label: 'Compte Bourse (acc_stocks)',
                   detail: '100 % des parts restantes + 10 % de réserve',
-                  value: data.stockCashMinor,
-                  maximum: requiredStocks.toInt(),
-                  valueLabel:
-                      '${HoldingRules.abbreviatedLira(BigInt.from(data.stockCashMinor))} / '
-                      '${HoldingRules.abbreviatedLira(requiredStocks, roundUp: true)}',
+                  valueLabel: requiredStocks == BigInt.zero
+                      ? 'Toutes les parts sont déjà détenues'
+                      : '${HoldingRules.abbreviatedLira(BigInt.from(data.stockCashMinor))} / '
+                            '${HoldingRules.abbreviatedLira(requiredStocks, roundUp: true)}',
+                  progress: HoldingRules.progressRatio(
+                    BigInt.from(data.stockCashMinor),
+                    requiredStocks,
+                    ready: conditions.stockCashReady,
+                  ),
                   ready: conditions.stockCashReady,
                 ),
                 const SizedBox(height: 18),
                 _ConditionProgress(
                   label: 'Compte Business (acc_business)',
                   detail: 'Solde minimum',
-                  value: data.businessCashMinor,
-                  maximum: HoldingConfig.businessCashRequiredMinor,
                   valueLabel:
                       '${HoldingRules.abbreviatedLira(BigInt.from(data.businessCashMinor))} / '
                       '${HoldingRules.abbreviatedLira(BigInt.from(HoldingConfig.businessCashRequiredMinor), roundUp: true)}',
+                  progress: HoldingRules.progressRatio(
+                    BigInt.from(data.businessCashMinor),
+                    BigInt.from(HoldingConfig.businessCashRequiredMinor),
+                    ready: conditions.businessCashReady,
+                  ),
                   ready: conditions.businessCashReady,
                 ),
                 const SizedBox(height: 16),
@@ -241,24 +253,19 @@ class _ConditionProgress extends StatelessWidget {
   const _ConditionProgress({
     required this.label,
     required this.detail,
-    required this.value,
-    required this.maximum,
+    required this.progress,
     required this.ready,
     this.valueLabel,
   });
 
   final String label;
   final String detail;
-  final int value;
-  final int maximum;
+  final double progress;
   final bool ready;
   final String? valueLabel;
 
   @override
   Widget build(BuildContext context) {
-    final progress = maximum <= 0
-        ? 0.0
-        : (value / maximum).clamp(0, 1).toDouble();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -278,7 +285,7 @@ class _ConditionProgress extends StatelessWidget {
               Text(detail, style: const TextStyle(color: HoldingColors.muted)),
               const SizedBox(height: 3),
               Text(
-                valueLabel ?? '$value/$maximum',
+                valueLabel ?? '',
                 style: const TextStyle(
                   color: HoldingColors.muted,
                   fontSize: 12,

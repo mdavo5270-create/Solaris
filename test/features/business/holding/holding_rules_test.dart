@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solaris/features/business/holding/data/holding_models.dart';
 import 'package:solaris/features/business/holding/rules/holding_config.dart';
 import 'package:solaris/features/business/holding/rules/holding_rules.dart';
 
@@ -152,6 +153,129 @@ void main() {
         indexBasisMinor: BigInt.from(100),
       ),
       isFalse,
+    );
+  });
+
+  test(
+    'la capitalisation inclut réserve et parts détenues avant scellement',
+    () {
+      final company = const HoldingCompanyShare(
+        ticker: 'T00',
+        totalShares: 100,
+        floatShares: 10,
+        currentPriceMinor: 5,
+        ownedShares: 3,
+        dividendYieldBps: 0,
+      );
+      final target = HoldingTargetSnapshot(
+        ticker: 'T00',
+        rank: 1,
+        totalShares: 100,
+        floatShares: 10,
+        minRequiredShares: 1,
+        alreadyOwnedShares: 2,
+        refPriceMinor: 4,
+        currentPriceMinor: 5,
+        acquiredCostMinor: 0,
+        sealed: false,
+      );
+      final snapshot = HoldingSnapshot(
+        topCompanies: [company],
+        targets: [target],
+        stockCashMinor: 0,
+        businessCashMinor: 0,
+        holdingExists: true,
+        name: 'Holding',
+        currentStage: 0,
+        status: 'en_cours',
+        stageStartedAtMs: 0,
+        stageEndsAtMs: 1,
+        reserveMinor: 100,
+        cashMinor: 10,
+        realizedGainsMinor: 0,
+        realizedLossesMinor: 0,
+        feesMinor: 0,
+        dividendsTotalMinor: 0,
+        acquisitionCostMinor: 0,
+        nowMs: 0,
+      );
+
+      expect(snapshot.currentPortfolioValueMinor, BigInt.from(125));
+      expect(snapshot.indexValueMinor, BigInt.from(50));
+      expect(snapshot.indexBasisMinor, BigInt.from(40));
+      final sealedSnapshot = HoldingSnapshot(
+        topCompanies: [company],
+        targets: [
+          HoldingTargetSnapshot(
+            ticker: target.ticker,
+            rank: target.rank,
+            totalShares: target.totalShares,
+            floatShares: target.floatShares,
+            minRequiredShares: target.minRequiredShares,
+            alreadyOwnedShares: target.alreadyOwnedShares,
+            refPriceMinor: target.refPriceMinor,
+            currentPriceMinor: target.currentPriceMinor,
+            acquiredCostMinor: target.acquiredCostMinor,
+            sealed: true,
+          ),
+        ],
+        stockCashMinor: 0,
+        businessCashMinor: 0,
+        holdingExists: true,
+        name: 'Holding',
+        currentStage: 0,
+        status: 'en_cours',
+        stageStartedAtMs: 0,
+        stageEndsAtMs: 1,
+        reserveMinor: 100,
+        cashMinor: 10,
+        realizedGainsMinor: 0,
+        realizedLossesMinor: 0,
+        feesMinor: 0,
+        dividendsTotalMinor: 0,
+        acquisitionCostMinor: 0,
+        nowMs: 0,
+      );
+      expect(sealedSnapshot.currentPortfolioValueMinor, BigInt.from(160));
+    },
+  );
+
+  test('le benchmark intègre le revenu net sans confondre l’indice', () {
+    expect(
+      HoldingRules.portfolioOutperformsIndex(
+        currentPortfolioValueMinor: BigInt.from(100),
+        actualNetIncomeMinor: BigInt.from(15),
+        portfolioBasisMinor: BigInt.from(100),
+        indexValueMinor: BigInt.from(110),
+        indexBasisMinor: BigInt.from(100),
+      ),
+      isTrue,
+    );
+    expect(
+      HoldingRules.portfolioOutperformsIndex(
+        currentPortfolioValueMinor: BigInt.from(100),
+        actualNetIncomeMinor: BigInt.from(-5),
+        portfolioBasisMinor: BigInt.from(100),
+        indexValueMinor: BigInt.from(110),
+        indexBasisMinor: BigInt.from(100),
+      ),
+      isFalse,
+    );
+  });
+
+  test('la progression BigInt traite les seuils nuls et très grands', () {
+    expect(
+      HoldingRules.progressRatio(BigInt.zero, BigInt.zero, ready: true),
+      1,
+    );
+    expect(
+      HoldingRules.progressRatio(BigInt.zero, BigInt.zero, ready: false),
+      0,
+    );
+    final huge = BigInt.parse('1000000000000000000000000000000');
+    expect(
+      HoldingRules.progressRatio(huge, huge * BigInt.from(2), ready: false),
+      closeTo(0.5, 0.000001),
     );
   });
 

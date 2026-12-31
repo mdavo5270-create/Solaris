@@ -106,8 +106,9 @@ class HoldingStageScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     data.isPaused
-                        ? 'En pause · à ajouter au Compte Titres : '
-                              '${HoldingRules.exactLira(data.missingForResumeMinor)}'
+                        ? 'En pause · ${data.pauseTicker ?? 'titre inconnu'}'
+                              '${data.pausePriceMinor == null ? '' : ' · cours ${HoldingRules.exactLira(BigInt.from(data.pausePriceMinor!))}'}'
+                              '${data.pauseNote == null ? '' : '\n${data.pauseNote}'}'
                         : stageRemaining == null
                         ? 'Durée : 720 min · 12 h'
                         : 'Acquisition en cours · '
@@ -127,6 +128,21 @@ class HoldingStageScreen extends StatelessWidget {
                           : () => _resume(context),
                     ),
                   ],
+                ] else if (actual && previewStage > 0 && previewStage < 5) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Progression · ${_formatPercent(data.stageProgress)} · '
+                    '${stageRemaining == null ? '—' : _formatDuration(stageRemaining)} '
+                    'restantes sur '
+                    '${HoldingConfig.stageDurationsMinutes[previewStage]} min',
+                    style: const TextStyle(color: HoldingColors.lightBlue),
+                  ),
+                  const SizedBox(height: 7),
+                  LinearProgressIndicator(
+                    value: data.stageProgress,
+                    color: HoldingColors.lightBlue,
+                    backgroundColor: const Color(0xFF34343E),
+                  ),
                 ] else if (previewStage < 5) ...[
                   const SizedBox(height: 14),
                   Text(
@@ -165,10 +181,12 @@ class HoldingStageScreen extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(
-                index < (data.currentStage ?? -1)
+                index < (data.currentStage ?? 0)
                     ? Icons.check_circle_rounded
+                    : index > (data.currentStage ?? 0)
+                    ? Icons.lock_rounded
                     : Icons.circle_outlined,
-                color: index <= (data.currentStage ?? -1)
+                color: index <= (data.currentStage ?? 0)
                     ? HoldingColors.lightBlue
                     : const Color(0xFF6E7286),
                 size: 18,
@@ -176,18 +194,15 @@ class HoldingStageScreen extends StatelessWidget {
               title: Text(
                 'Palier $index : ${stageInfo(index).title}',
                 style: TextStyle(
-                  color: index <= (data.currentStage ?? -1)
+                  color: index <= (data.currentStage ?? 0)
                       ? Colors.white
                       : HoldingColors.muted,
                   fontSize: 14,
                 ),
               ),
-              onTap: () => onOpenStage(index),
-            ),
-          if (previewStage < 5)
-            HoldingPrimaryButton(
-              label: 'Voir le palier suivant',
-              onPressed: () => onOpenStage(previewStage + 1),
+              onTap: index <= (data.currentStage ?? 0)
+                  ? () => onOpenStage(index)
+                  : null,
             ),
         ],
       );
@@ -238,6 +253,8 @@ class HoldingStageScreen extends StatelessWidget {
     final remainder = minutes % 60;
     return hours > 0 ? '$hours h $remainder min' : '$remainder min';
   }
+
+  String _formatPercent(double value) => '${(value * 100).round()} %';
 
   Future<void> _resume(BuildContext context) async {
     final result = await controller.resume();

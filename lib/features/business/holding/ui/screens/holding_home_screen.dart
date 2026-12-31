@@ -93,15 +93,37 @@ class HoldingHomeScreen extends StatelessWidget {
                     color: HoldingColors.lightBlue,
                     backgroundColor: const Color(0xFF34343E),
                   ),
+                ] else if (stage > 0 && stage < 5) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Progression · ${_formatPercent(data.stageProgress)} · '
+                    '${_remainingLabel(data)} restantes',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  const SizedBox(height: 7),
+                  LinearProgressIndicator(
+                    value: data.stageProgress,
+                    color: HoldingColors.lightBlue,
+                    backgroundColor: const Color(0xFF34343E),
+                  ),
                 ],
                 if (data.isPaused) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'Acquisition en pause. Il manque '
-                    '${HoldingRules.exactLira(data.missingForResumeMinor)} '
-                    'à ajouter sur le Compte Titres.',
+                    'Acquisition en pause · ${data.pauseTicker ?? 'titre inconnu'}'
+                    '${data.pausePriceMinor == null ? '' : ' · cours ${HoldingRules.exactLira(BigInt.from(data.pausePriceMinor!))}'}'
+                    '${data.pauseNote == null ? '' : '\n${data.pauseNote}'}',
                     style: const TextStyle(color: HoldingColors.red),
                   ),
+                  if (data.pauseNote?.startsWith('Fonds insuffisants') ?? false)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'À ajouter au Compte Titres : '
+                        '${HoldingRules.exactLira(data.missingForResumeMinor)}',
+                        style: const TextStyle(color: HoldingColors.red),
+                      ),
+                    ),
                   const SizedBox(height: 10),
                   HoldingPrimaryButton(
                     label: 'Reprendre les acquisitions',
@@ -124,37 +146,46 @@ class HoldingHomeScreen extends StatelessWidget {
           for (var index = 0; index < 6; index++)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    index < stage
-                        ? Icons.check_circle_rounded
-                        : Icons.circle_outlined,
-                    size: 17,
-                    color: index <= stage
-                        ? HoldingColors.lightBlue
-                        : const Color(0xFF6E7286),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      'Palier $index : ${HoldingStageScreen.stageInfo(index).title}',
-                      style: TextStyle(
+              child: InkWell(
+                onTap: index <= stage ? () => onOpenStage(index) : null,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        index < stage
+                            ? Icons.check_circle_rounded
+                            : index > stage
+                            ? Icons.lock_rounded
+                            : Icons.circle_outlined,
+                        size: 17,
                         color: index <= stage
-                            ? Colors.white
-                            : HoldingColors.muted,
+                            ? HoldingColors.lightBlue
+                            : const Color(0xFF6E7286),
                       ),
-                    ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          'Palier $index : ${HoldingStageScreen.stageInfo(index).title}',
+                          style: TextStyle(
+                            color: index <= stage
+                                ? Colors.white
+                                : HoldingColors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-          if (stage < 5)
-            HoldingPrimaryButton(
-              label: 'Voir le palier suivant',
-              onPressed: () => onOpenStage(stage + 1),
-            )
-          else
+          if (controller.error != null)
+            Text(
+              'Mise à jour Holding impossible : ${controller.error}',
+              style: const TextStyle(color: HoldingColors.red),
+            ),
+          if (stage >= 5)
             HoldingCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,33 +248,35 @@ class HoldingHomeScreen extends StatelessWidget {
   }
 
   String _benchmarkLabel(HoldingSnapshot data) {
-    final portfolioValue = data.targets.fold(
-      BigInt.zero,
-      (total, target) =>
-          total +
-          BigInt.from(target.floatShares) *
-              BigInt.from(target.currentPriceMinor),
-    );
     final portfolioBasis = data.targets.fold(
-      BigInt.from(data.acquisitionCostMinor),
+      BigInt.from(data.acquisitionCostMinor) +
+          BigInt.from(data.cashMinor) +
+          BigInt.from(data.reserveMinor),
       (total, target) =>
           total +
           BigInt.from(target.alreadyOwnedShares) *
               BigInt.from(target.refPriceMinor),
     );
-    final indexValue = data.targets.fold(
-      BigInt.zero,
-      (total, target) =>
-          total +
-          BigInt.from(target.floatShares) * BigInt.from(target.refPriceMinor),
-    );
-    return HoldingRules.outperformsIndex(
-          portfolioValueMinor: portfolioValue,
+    return HoldingRules.portfolioOutperformsIndex(
+          currentPortfolioValueMinor: data.currentPortfolioValueMinor,
+          actualNetIncomeMinor: data.actualNetIncomeMinor,
           portfolioBasisMinor: portfolioBasis,
-          indexValueMinor: portfolioValue,
-          indexBasisMinor: indexValue,
+          indexValueMinor: data.indexValueMinor,
+          indexBasisMinor: data.indexBasisMinor,
         )
         ? 'Bonne performance face à l’indice des 40 titres'
         : 'Sous-performance face à l’indice des 40 titres';
+  }
+
+  String _formatPercent(double value) => '${(value * 100).round()} %';
+
+  String _remainingLabel(HoldingSnapshot data) {
+    final remaining = data.stageEndsAtMs == null
+        ? 0
+        : (data.stageEndsAtMs! - data.nowMs).clamp(0, 1 << 62);
+    final minutes = remaining ~/ 60000;
+    final hours = minutes ~/ 60;
+    final minutesPart = minutes % 60;
+    return hours > 0 ? '$hours h $minutesPart min' : '$minutesPart min';
   }
 }

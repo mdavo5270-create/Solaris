@@ -8,7 +8,7 @@ import 'package:solaris/features/business/holding/ui/holding_controller.dart';
 import 'package:solaris/features/business/holding/ui/screens/holding_fusions_screen.dart';
 
 class _HoldingStore implements HoldingStore {
-  _HoldingStore() {
+  _HoldingStore({bool allOwned = false}) {
     final companies = [
       for (var index = 0; index < HoldingConfig.topCount; index++)
         HoldingCompanyShare(
@@ -16,7 +16,7 @@ class _HoldingStore implements HoldingStore {
           totalShares: 100,
           floatShares: 100,
           currentPriceMinor: 100,
-          ownedShares: 5,
+          ownedShares: allOwned ? 100 : 5,
           dividendYieldBps: 0,
         ),
     ];
@@ -79,7 +79,6 @@ void main() {
 
     final store = _HoldingStore();
     final controller = HoldingController(repository: store);
-    addTearDown(controller.dispose);
     await controller.refresh();
     var opened = false;
     await tester.pumpWidget(
@@ -116,5 +115,41 @@ void main() {
     expect(opened, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('Compte Bourse à zéro requis affiche une barre pleine', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final controller = HoldingController(
+      repository: _HoldingStore(allOwned: true),
+    );
+    await controller.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HoldingFusionsScreen(
+          controller: controller,
+          onOpenHolding: () {},
+          onExit: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Toutes les parts sont déjà détenues'), findsOneWidget);
+    expect(find.textContaining('/ 0 L'), findsNothing);
+    final progressBars = tester
+        .widgetList<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        )
+        .toList();
+    expect(progressBars[1].value, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
   });
 }

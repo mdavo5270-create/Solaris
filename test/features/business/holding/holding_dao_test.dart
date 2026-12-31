@@ -288,6 +288,8 @@ void main() {
       var snapshot = await dao.read();
       expect(snapshot.status, 'en_pause');
       expect(snapshot.missingForResumeMinor, greaterThan(BigInt.zero));
+      expect(snapshot.pauseTicker, firstTicker);
+      expect(snapshot.pausePriceMinor, stock.initialPriceMinor * 1000);
       expect(
         await _accountBalance(db, DatabaseConstants.accountStocks),
         greaterThanOrEqualTo(0),
@@ -305,6 +307,171 @@ void main() {
       expect(snapshot.sealedTargetCount, 1);
     },
   );
+
+  test('pause et journalise proprement un cours Bourse absent', () async {
+    final dao = await createDao();
+    expect(await dao.create('Test Holding'), HoldingActionResult.success);
+    final ticker =
+        (await db.query(
+              'holding_targets',
+              columns: const ['ticker'],
+              orderBy: 'rank',
+              limit: 1,
+            )).single['ticker']!
+            as String;
+    await db.delete('market_state', where: 'ticker = ?', whereArgs: [ticker]);
+
+    now += 18 * 60 * 1000;
+    final snapshot = await dao.read();
+    final state = (await db.query('holding_state')).single;
+    final ledger = (await db.query(
+      'holding_ledger',
+      where: "event_type = 'acquisition_paused'",
+    )).single;
+
+    expect(state['status'], 'en_pause');
+    expect(snapshot.pauseTicker, ticker);
+    expect(snapshot.pausePriceMinor, isNull);
+    expect(ledger['ticker'], ticker);
+    expect(ledger['note'], contains('Cours indisponible'));
+    expect(
+      (await db.query(
+        'holding_targets',
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      )).single['status'],
+      'en_attente',
+    );
+  });
+
+  test(
+    'pause sans rollback si le flottant disponible est insuffisant',
+    () async {
+      final dao = await createDao();
+      expect(await dao.create('Test Holding'), HoldingActionResult.success);
+      final ticker =
+          (await db.query(
+                'holding_targets',
+                columns: const ['ticker'],
+                orderBy: 'rank',
+                limit: 1,
+              )).single['ticker']!
+              as String;
+      await db.update(
+        'market_state',
+        {'available_shares': 0},
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      );
+
+      now += 18 * 60 * 1000;
+      final snapshot = await dao.read();
+      final triggeredPrice = snapshot.pausePriceMinor;
+      await db.rawUpdate(
+        'UPDATE market_state SET price_minor = price_minor + 1 WHERE ticker = ?',
+        [ticker],
+      );
+      final afterPriceChange = await dao.read();
+      final state = (await db.query('holding_state')).single;
+      final ledger = (await db.query(
+        'holding_ledger',
+        where: "event_type = 'acquisition_paused'",
+      )).single;
+
+      expect(state['status'], 'en_pause');
+      expect(snapshot.pauseTicker, ticker);
+      expect(snapshot.pausePriceMinor, greaterThan(0));
+      expect(afterPriceChange.pausePriceMinor, triggeredPrice);
+      expect(ledger['note'], contains('manquantes'));
+      expect(ledger['note'], contains('disponibles'));
+      expect(
+        await db.query(
+          'stock_positions',
+          where: 'ticker = ?',
+          whereArgs: [ticker],
+        ),
+        isNotEmpty,
+      );
+    },
+  );
+
+  test('passe au palier 1 dès que les 40 cibles sont déjà scellées', () async {
+    final dao = await createDao();
+    expect(await dao.create('Test Holding'), HoldingActionResult.success);
+    final targets = await db.query('holding_targets');
+    for (final target in targets) {
+      final ticker = target['ticker']! as String;
+      await db.update(
+        'holding_targets',
+        {'status': 'scelle', 'sealed_at_ms': now},
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      );
+      await db.insert('holding_sealed_positions', {
+        'ticker': ticker,
+        'sealed_at_ms': now,
+      });
+    }
+
+    now += 1000;
+    final snapshot = await dao.read();
+
+    expect(snapshot.currentStage, 1);
+    expect(snapshot.stageStartedAtMs, now);
+    expect(snapshot.sealedTargetCount, HoldingConfig.topCount);
+  });
+
+  test('réconcilie et journalise une divergence de scellement', () async {
+    final dao = await createDao();
+    expect(await dao.create('Test Holding'), HoldingActionResult.success);
+    final targets = await db.query(
+      'holding_targets',
+      columns: const ['ticker'],
+      orderBy: 'rank',
+      limit: 2,
+    );
+    final missingSealTicker = targets[0]['ticker']! as String;
+    final missingTargetTicker = targets[1]['ticker']! as String;
+    await db.update(
+      'holding_targets',
+      {'status': 'scelle', 'sealed_at_ms': now},
+      where: 'ticker = ?',
+      whereArgs: [missingSealTicker],
+    );
+    await db.insert('holding_sealed_positions', {
+      'ticker': missingTargetTicker,
+      'sealed_at_ms': now,
+    });
+
+    final snapshot = await dao.read();
+    for (final ticker in [missingSealTicker, missingTargetTicker]) {
+      final sealRows = await db.query(
+        'holding_sealed_positions',
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      );
+      final targetRow = (await db.query(
+        'holding_targets',
+        columns: const ['status', 'sealed_at_ms'],
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      )).single;
+      final repairRows = await db.query(
+        'holding_ledger',
+        where: "event_type = 'seal_state_reconciled' AND ticker = ?",
+        whereArgs: [ticker],
+      );
+
+      expect(
+        snapshot.targets.firstWhere((target) => target.ticker == ticker).sealed,
+        isTrue,
+      );
+      expect(sealRows, hasLength(1));
+      expect(targetRow['status'], 'scelle');
+      expect(targetRow['sealed_at_ms'], now);
+      expect(repairRows, hasLength(1));
+    }
+  });
 
   test('refuse un nom vide ou trop long sans créer la Holding', () async {
     final dao = await createDao();

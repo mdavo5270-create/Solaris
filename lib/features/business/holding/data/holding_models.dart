@@ -49,6 +49,9 @@ class HoldingSnapshot {
     required this.dividendsTotalMinor,
     required this.acquisitionCostMinor,
     required this.nowMs,
+    this.pauseTicker,
+    this.pausePriceMinor,
+    this.pauseNote,
   });
 
   final List<HoldingCompanyShare> topCompanies;
@@ -69,6 +72,9 @@ class HoldingSnapshot {
   final int dividendsTotalMinor;
   final int acquisitionCostMinor;
   final int nowMs;
+  final String? pauseTicker;
+  final int? pausePriceMinor;
+  final String? pauseNote;
 
   bool get isPaused => status == 'en_pause';
   bool get isClosed => status == 'cloturee';
@@ -79,14 +85,37 @@ class HoldingSnapshot {
       BigInt.from(realizedLossesMinor) -
       BigInt.from(feesMinor);
 
-  BigInt get currentPortfolioValueMinor => targets.fold(
-    BigInt.from(cashMinor),
-    (total, target) => target.sealed
-        ? total +
-              BigInt.from(target.floatShares) *
-                  BigInt.from(target.currentPriceMinor)
-        : total,
+  BigInt get indexValueMinor => targets.fold(
+    BigInt.zero,
+    (total, target) =>
+        total +
+        BigInt.from(target.floatShares) * BigInt.from(target.currentPriceMinor),
   );
+
+  BigInt get indexBasisMinor => targets.fold(
+    BigInt.zero,
+    (total, target) =>
+        total +
+        BigInt.from(target.floatShares) * BigInt.from(target.refPriceMinor),
+  );
+
+  BigInt get currentPortfolioValueMinor {
+    final companiesByTicker = {
+      for (final company in topCompanies) company.ticker: company,
+    };
+    return targets.fold(BigInt.from(cashMinor) + BigInt.from(reserveMinor), (
+      total,
+      target,
+    ) {
+      final shares = target.sealed
+          ? target.floatShares
+          : (companiesByTicker[target.ticker]?.ownedShares ??
+                    target.alreadyOwnedShares)
+                .clamp(0, target.floatShares);
+      return total +
+          BigInt.from(shares) * BigInt.from(target.currentPriceMinor);
+    });
+  }
 
   int get sealedTargetCount => targets.where((target) => target.sealed).length;
 
