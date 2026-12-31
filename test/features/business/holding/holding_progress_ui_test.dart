@@ -8,9 +8,10 @@ import 'package:solaris/features/business/holding/ui/screens/holding_home_screen
 import 'package:solaris/features/business/holding/ui/screens/holding_stage_screen.dart';
 
 class _ProgressStore implements HoldingStore {
-  _ProgressStore({this.startMs = 0});
+  _ProgressStore({this.startMs = 0, this.currentStage = 2});
 
   final int startMs;
+  final int currentStage;
   int readCount = 0;
 
   HoldingSnapshot _snapshot(int nowMs) => HoldingSnapshot(
@@ -20,10 +21,10 @@ class _ProgressStore implements HoldingStore {
     businessCashMinor: 0,
     holdingExists: true,
     name: 'Test Holding',
-    currentStage: 2,
+    currentStage: currentStage,
     status: 'en_cours',
     stageStartedAtMs: 0,
-    stageEndsAtMs: HoldingConfig.stageDurationMs(2),
+    stageEndsAtMs: HoldingConfig.stageDurationMs(currentStage),
     reserveMinor: 0,
     cashMinor: 0,
     realizedGainsMinor: 0,
@@ -69,7 +70,7 @@ void main() {
       MaterialApp(
         home: HoldingStageScreen(
           controller: controller,
-          previewStage: 2,
+          previewStage: 5,
           onOpenStage: (stage) => openedStage = stage,
           onOpenInfos: () {},
         ),
@@ -78,32 +79,19 @@ void main() {
 
     expect(find.textContaining('Progression · 50 %'), findsOneWidget);
     expect(find.textContaining('restantes sur 120 min'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Palier 3 : Acquisition des participations négociées'),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.pump();
-    final futureStage = tester.widget<ListTile>(
-      find.ancestor(
-        of: find.text('Palier 3 : Acquisition des participations négociées'),
-        matching: find.byType(ListTile),
-      ),
-    );
-    expect(futureStage.onTap, isNull);
+    expect(find.text('Aperçu du palier 5'), findsNothing);
+    expect(find.text('Palier 2'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Palier 2 : Négociation'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.pump();
-    final activeStage = tester.widget<ListTile>(
-      find.ancestor(
-        of: find.text('Palier 2 : Négociation'),
-        matching: find.byType(ListTile),
-      ),
-    );
-    expect(activeStage.onTap, isNotNull);
+    expect(find.text('Palier 0 : Acquisition et scellement'), findsOneWidget);
+    expect(find.text('Palier 1 : Étude du marché'), findsOneWidget);
+    expect(find.text('Palier 2 : Négociation'), findsOneWidget);
+    expect(find.textContaining('Palier 3'), findsNothing);
+    expect(find.textContaining('Palier 4'), findsNothing);
+    expect(find.textContaining('Palier 5'), findsNothing);
     expect(find.text('Voir le palier suivant'), findsNothing);
     expect(openedStage, -1);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -129,7 +117,31 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('l’accueil ne permet pas de sauter au palier futur', (
+  testWidgets('au palier 0 seul le palier atteint est affiché', (tester) async {
+    final controller = HoldingController(
+      repository: _ProgressStore(currentStage: 0),
+    );
+    await controller.refresh();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HoldingHomeScreen(
+          controller: controller,
+          onOpenStage: (_) {},
+          onOpenInfos: () {},
+        ),
+      ),
+    );
+
+    expect(find.text('Palier 0 : Acquisition et scellement'), findsOneWidget);
+    for (var index = 1; index <= 5; index++) {
+      expect(find.textContaining('Palier $index'), findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('au palier 2 seuls les paliers 0 à 2 sont affichés', (
     tester,
   ) async {
     final controller = HoldingController(
@@ -150,14 +162,18 @@ void main() {
     );
 
     expect(find.textContaining('Progression · 50 %'), findsOneWidget);
-    expect(find.text('Voir le palier suivant'), findsNothing);
     await tester.scrollUntilVisible(
-      find.text('Palier 5 : Gestion du portefeuille et du rendement'),
+      find.text('Palier 2 : Négociation'),
       200,
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pump();
-    expect(find.byIcon(Icons.lock_rounded), findsNWidgets(3));
+    for (var index = 0; index <= 2; index++) {
+      expect(find.textContaining('Palier $index'), findsWidgets);
+    }
+    for (var index = 3; index <= 5; index++) {
+      expect(find.textContaining('Palier $index'), findsNothing);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

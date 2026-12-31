@@ -143,7 +143,7 @@ class HoldingHomeScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          for (var index = 0; index < 6; index++)
+          for (var index = 0; index <= stage; index++)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: InkWell(

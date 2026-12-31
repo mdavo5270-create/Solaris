@@ -395,31 +395,46 @@ void main() {
     },
   );
 
-  test('passe au palier 1 dès que les 40 cibles sont déjà scellées', () async {
-    final dao = await createDao();
-    expect(await dao.create('Test Holding'), HoldingActionResult.success);
-    final targets = await db.query('holding_targets');
-    for (final target in targets) {
-      final ticker = target['ticker']! as String;
-      await db.update(
-        'holding_targets',
-        {'status': 'scelle', 'sealed_at_ms': now},
-        where: 'ticker = ?',
-        whereArgs: [ticker],
-      );
-      await db.insert('holding_sealed_positions', {
-        'ticker': ticker,
-        'sealed_at_ms': now,
-      });
-    }
+  test(
+    'respecte les 12 h même lorsque les 40 cibles sont déjà scellées',
+    () async {
+      final dao = await createDao();
+      expect(await dao.create('Test Holding'), HoldingActionResult.success);
+      final targets = await db.query('holding_targets');
+      for (final target in targets) {
+        final ticker = target['ticker']! as String;
+        await db.update(
+          'holding_targets',
+          {'status': 'scelle', 'sealed_at_ms': now},
+          where: 'ticker = ?',
+          whereArgs: [ticker],
+        );
+        await db.insert('holding_sealed_positions', {
+          'ticker': ticker,
+          'sealed_at_ms': now,
+        });
+      }
 
-    now += 1000;
-    final snapshot = await dao.read();
+      final ends =
+          (await db.query(
+                'holding_state',
+                columns: const ['stage_ends_at_ms'],
+              )).single['stage_ends_at_ms']!
+              as int;
+      now = ends - 1;
+      var snapshot = await dao.read();
+      expect(snapshot.currentStage, 0);
+      expect(snapshot.status, 'en_cours');
+      expect(snapshot.stageEndsAtMs, ends);
 
-    expect(snapshot.currentStage, 1);
-    expect(snapshot.stageStartedAtMs, now);
-    expect(snapshot.sealedTargetCount, HoldingConfig.topCount);
-  });
+      now = ends;
+      snapshot = await dao.read();
+
+      expect(snapshot.currentStage, 1);
+      expect(snapshot.stageStartedAtMs, ends);
+      expect(snapshot.sealedTargetCount, HoldingConfig.topCount);
+    },
+  );
 
   test('réconcilie et journalise une divergence de scellement', () async {
     final dao = await createDao();

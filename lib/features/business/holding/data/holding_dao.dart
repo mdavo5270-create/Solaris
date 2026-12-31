@@ -768,8 +768,8 @@ class HoldingDao {
         'holding_targets',
         where: "status != 'scelle'",
       );
-      if (remainingTargets.isEmpty) {
-        final stageOneStart = now >= (ends ?? now) ? ends ?? now : now;
+      if (remainingTargets.isEmpty && ends != null && now >= ends) {
+        final stageOneStart = ends;
         final leftover = state!['remaining_reserve_minor']! as int;
         final cash = state['cash_minor']! as int;
         await txn.update('holding_state', {

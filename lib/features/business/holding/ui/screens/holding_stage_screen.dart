@@ -25,9 +25,11 @@ class HoldingStageScreen extends StatelessWidget {
     listenable: controller,
     builder: (context, _) {
       final data = controller.snapshot!;
-      final info = stageInfo(previewStage);
-      final actual = previewStage == data.currentStage;
-      final stageRemaining = _remainingMs(data, previewStage);
+      final currentStage = data.currentStage ?? 0;
+      final stage = previewStage > currentStage ? currentStage : previewStage;
+      final info = stageInfo(stage);
+      final actual = stage == currentStage;
+      final stageRemaining = _remainingMs(data, stage);
       return HoldingPage(
         title: data.name ?? 'Société holding',
         roundedHeader: true,
@@ -58,9 +60,7 @@ class HoldingStageScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  actual
-                      ? 'Palier $previewStage'
-                      : 'Aperçu du palier $previewStage',
+                  actual ? 'Palier $stage' : 'Aperçu du palier $stage',
                   style: const TextStyle(color: HoldingColors.lightBlue),
                 ),
                 const SizedBox(height: 4),
@@ -80,7 +80,7 @@ class HoldingStageScreen extends StatelessWidget {
                     height: 1.5,
                   ),
                 ),
-                if (previewStage == 5 && actual) ...[
+                if (stage == 5 && actual) ...[
                   const SizedBox(height: 7),
                   const Text(
                     'L’une des plus grandes sociétés holding au monde !',
@@ -90,7 +90,7 @@ class HoldingStageScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (actual && previewStage == 0) ...[
+                if (actual && stage == 0) ...[
                   const SizedBox(height: 15),
                   Text(
                     'Entreprises acquises et scellées : '
@@ -128,13 +128,13 @@ class HoldingStageScreen extends StatelessWidget {
                           : () => _resume(context),
                     ),
                   ],
-                ] else if (actual && previewStage > 0 && previewStage < 5) ...[
+                ] else if (actual && stage > 0 && stage < 5) ...[
                   const SizedBox(height: 14),
                   Text(
                     'Progression · ${_formatPercent(data.stageProgress)} · '
                     '${stageRemaining == null ? '—' : _formatDuration(stageRemaining)} '
                     'restantes sur '
-                    '${HoldingConfig.stageDurationsMinutes[previewStage]} min',
+                    '${HoldingConfig.stageDurationsMinutes[stage]} min',
                     style: const TextStyle(color: HoldingColors.lightBlue),
                   ),
                   const SizedBox(height: 7),
@@ -143,14 +143,14 @@ class HoldingStageScreen extends StatelessWidget {
                     color: HoldingColors.lightBlue,
                     backgroundColor: const Color(0xFF34343E),
                   ),
-                ] else if (previewStage < 5) ...[
+                ] else if (stage < 5) ...[
                   const SizedBox(height: 14),
                   Text(
-                    'Durée prévue : ${HoldingConfig.stageDurationsMinutes[previewStage]} min',
+                    'Durée prévue : ${HoldingConfig.stageDurationsMinutes[stage]} min',
                     style: const TextStyle(color: HoldingColors.lightBlue),
                   ),
                 ],
-                if (previewStage == 5 && actual) ...[
+                if (stage == 5 && actual) ...[
                   const SizedBox(height: 14),
                   Text(
                     'Revenu net réel : '
@@ -177,32 +177,21 @@ class HoldingStageScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          for (var index = 0; index < 6; index++)
+          for (var index = 0; index <= currentStage; index++)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(
-                index < (data.currentStage ?? 0)
+                index < currentStage
                     ? Icons.check_circle_rounded
-                    : index > (data.currentStage ?? 0)
-                    ? Icons.lock_rounded
                     : Icons.circle_outlined,
-                color: index <= (data.currentStage ?? 0)
-                    ? HoldingColors.lightBlue
-                    : const Color(0xFF6E7286),
+                color: HoldingColors.lightBlue,
                 size: 18,
               ),
               title: Text(
                 'Palier $index : ${stageInfo(index).title}',
-                style: TextStyle(
-                  color: index <= (data.currentStage ?? 0)
-                      ? Colors.white
-                      : HoldingColors.muted,
-                  fontSize: 14,
-                ),
+                style: TextStyle(color: Colors.white, fontSize: 14),
               ),
-              onTap: index <= (data.currentStage ?? 0)
-                  ? () => onOpenStage(index)
-                  : null,
+              onTap: () => onOpenStage(index),
             ),
         ],
       );
