@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_constants.dart';
+import '../../../core/engine/account_balance_events.dart';
 import '../rules/patrimoine_rules.dart';
 import 'models/patrimoine_models.dart';
 
@@ -44,7 +45,7 @@ class PatrimoineRepository implements PatrimoineStore {
   @override
   Future<PurchaseResult> buy(CatalogItem item) async {
     final db = await _databaseProvider();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final kind = item.category.kind;
       var alreadyOwned = false;
       if (kind == PatrimoineKind.collection) {
@@ -85,12 +86,14 @@ class PatrimoineRepository implements PatrimoineStore {
       await _record(txn, item.id, ownedId, 'BUY', item.priceCents, now);
       return PurchaseResult.success;
     });
+    if (result == PurchaseResult.success) AccountBalanceEvents.notify();
+    return result;
   }
 
   @override
   Future<SaleResult> sell(String ownedItemId) async {
     final db = await _databaseProvider();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final rows = await txn.query(
         'patrimoine_owned_items',
         where: 'id = ? AND sold_at IS NULL',
@@ -120,6 +123,8 @@ class PatrimoineRepository implements PatrimoineStore {
       await _record(txn, owned.itemId, owned.id, 'SELL', amount, now);
       return SaleResult.success;
     });
+    if (result == SaleResult.success) AccountBalanceEvents.notify();
+    return result;
   }
 
   Future<int> _balance(DatabaseExecutor db) async {

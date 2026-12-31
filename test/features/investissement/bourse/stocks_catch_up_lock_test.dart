@@ -270,6 +270,7 @@ class _Wallet extends WalletController {
     required int checkingCashMinor,
     required int stocksCashMinor,
     required BigInt portfolioMarketValueMinor,
+    BigInt? totalFortuneMinor,
   }) async {
     saves++;
   }

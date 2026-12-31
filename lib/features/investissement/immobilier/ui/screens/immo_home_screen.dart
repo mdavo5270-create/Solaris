@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/format/money_format.dart';
 import '../../../../../core/widgets/transfer_screens.dart';
 import '../../application/immobilier_controller.dart';
 import '../../contracts/immo_models.dart';
@@ -65,6 +66,23 @@ class _ImmoHomeScreenState extends State<ImmoHomeScreen> {
               onFlip: () => setState(() => _showBack = !_showBack),
             ),
           ),
+          if (snapshot.rentCapLostMinor > 0)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3A2D1A),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Plafond atteint : ${formatLira(snapshot.rentCapLostMinor)} '
+                'de loyers n’ont pas été crédités.',
+                style: const TextStyle(
+                  color: Colors.amber,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           const SizedBox(height: 12),
           _BigTile(
             icon: Icons.home_outlined,

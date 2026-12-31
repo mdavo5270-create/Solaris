@@ -8,5 +8,7 @@ class AccountBalanceEvents {
 
   static Stream<void> get stream => _controller.stream;
 
-  static void publish() => _controller.add(null);
+  static void notify() => _controller.add(null);
+
+  static void publish() => notify();
 }

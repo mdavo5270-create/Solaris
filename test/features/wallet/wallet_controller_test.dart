@@ -81,9 +81,16 @@ void main() {
 
       accounts.checkingBalanceMinor = 0;
       await refreshFortune();
-      expect(controller.unlockedCardIds, {'base'});
-      expect(controller.activeCard.id, 'base');
-      expect(accounts.activeCardId, 'base');
+      expect(controller.unlockedCardIds, {
+        'base',
+        'silver',
+        'gold',
+        'platinum',
+        'diamond',
+        'black',
+      });
+      expect(controller.activeCard.id, 'gold');
+      expect(accounts.activeCardId, 'gold');
     });
 
     test(
@@ -102,6 +109,22 @@ void main() {
 
         expect(accounts.accountReads, readsAfterInitialization);
         expect(controller.unlockedCardIds, {'base', 'silver', 'gold'});
+      },
+    );
+
+    test(
+      'uses the complete fortune provider when checking card thresholds',
+      () async {
+        final accounts = _FakeAccountDao()..checkingBalanceMinor = 1;
+        final controller = WalletController(
+          accounts: accounts,
+          totalFortuneProvider: () async => BigInt.from(10000000),
+        );
+
+        await controller.initialize();
+
+        expect(controller.fortuneMinor, BigInt.from(10000000));
+        expect(controller.unlockedCardIds, {'base', 'silver'});
       },
     );
 

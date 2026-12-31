@@ -7,10 +7,19 @@ import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
+import 'package:solaris/core/database/migrations/database_migration_v5.dart';
+import 'package:solaris/core/database/migrations/database_migration_v6.dart';
+import 'package:solaris/core/database/migrations/database_migration_v7.dart';
+import 'package:solaris/core/database/migrations/database_migration_v8.dart';
+import 'package:solaris/core/database/migrations/database_migration_v9.dart';
+import 'package:solaris/core/database/migrations/database_migration_v10.dart';
+import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
+import 'package:solaris/core/database/migrations/database_migration_v16.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
+import 'package:solaris/features/business/holding/rules/holding_config.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
 import 'package:solaris/features/investissement/bourse/data/stocks_dao.dart';
@@ -66,6 +75,27 @@ void main() {
         for (final statement in DatabaseMigrationV4.statements) {
           await db.execute(statement);
         }
+        for (final statement in DatabaseMigrationV5.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV6.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV7.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV8.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV9.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV10.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV11.statements) {
+          await db.execute(statement);
+        }
         for (final statement in DatabaseMigrationV12.statements) {
           await db.execute(statement);
         }
@@ -76,6 +106,9 @@ void main() {
           await db.execute(statement);
         }
         for (final statement in DatabaseMigrationV15.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV16.statements) {
           await db.execute(statement);
         }
       },
@@ -430,6 +463,123 @@ void main() {
         ),
         0,
       );
+    },
+  );
+
+  test(
+    'journalise la part de dividende perdue au plafond de la carte',
+    () async {
+      final now = DateTime.now();
+      await InitialData.seedIfNeeded(database);
+      await dao.initializeMarket([stock], config);
+      await database.update('game_profile', {
+        'active_card_id': 'base',
+        'current_tick': 178,
+        'last_tick_at': now
+            .subtract(Duration(seconds: config.tickSeconds * 2))
+            .millisecondsSinceEpoch,
+      }, where: 'id = 1');
+      await database.update(
+        'market_state',
+        {'tick': 178},
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+      await database.update(
+        'bank_accounts',
+        {'balance_minor': 9999999},
+        where: 'id = ?',
+        whereArgs: [DatabaseConstants.accountStocks],
+      );
+      await database.insert('stock_dividend_entitlements', {
+        'ticker': stock.ticker,
+        'pay_tick': 180,
+        'shares': 10,
+        'per_share_minor': 50000,
+      });
+
+      expect(await dao.catchUp([stock], config, now), 2);
+
+      final dividend = (await database.query(
+        'stock_dividend_ledger',
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      )).single;
+      expect(dividend['amount_minor'], 1);
+      expect(dividend['capped_minor'], 499999);
+      expect(await dao.getCashMinor(DatabaseConstants.accountStocks), 10000000);
+    },
+  );
+
+  test(
+    'le rattrapage scelle une cible au cours du tick de son échéance',
+    () async {
+      final start = DateTime.utc(2027, 1, 1);
+      final deadlineMs =
+          HoldingConfig.stageDurationMs(0) ~/ HoldingConfig.topCount;
+      final catchUpAt = start.add(
+        Duration(milliseconds: deadlineMs + config.tickSeconds * 1000),
+      );
+      await InitialData.seedIfNeeded(database);
+      await dao.initializeMarket([stock], config);
+      await database.update('game_profile', {
+        'current_tick': 0,
+        'last_tick_at': start.millisecondsSinceEpoch,
+      }, where: 'id = 1');
+      await database.update(
+        'market_state',
+        {'tick': 0, 'updated_at': start.millisecondsSinceEpoch},
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
+      await database.insert('holding_state', {
+        'id': 1,
+        'name': 'Test Holding',
+        'current_stage': 0,
+        'status': 'en_cours',
+        'stage_started_at_ms': start.millisecondsSinceEpoch,
+        'stage_ends_at_ms':
+            start.millisecondsSinceEpoch + HoldingConfig.stageDurationMs(0),
+        'pause_started_at_ms': null,
+        'reserved_budget_minor': 10000000000,
+        'remaining_reserve_minor': 10000000000,
+        'cash_minor': 0,
+        'realized_gains_minor': 0,
+        'realized_losses_minor': 0,
+        'fees_minor': 0,
+        'dividends_total_minor': 0,
+        'acquisition_cost_minor': 0,
+        'created_at_ms': start.millisecondsSinceEpoch,
+        'updated_at_ms': start.millisecondsSinceEpoch,
+      });
+      await database.insert('holding_targets', {
+        'ticker': stock.ticker,
+        'rank': 1,
+        'total_shares': stock.totalShares,
+        'float_shares': stock.floatShares,
+        'min_required_shares': 1,
+        'already_owned_shares': 0,
+        'ref_price_minor': stock.initialPriceMinor,
+        'acquired_cost_minor': 0,
+        'status': 'en_attente',
+        'sealed_at_ms': null,
+      });
+
+      await dao.catchUp([stock], config, catchUpAt);
+
+      final target = (await database.query(
+        'holding_targets',
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      )).single;
+      final acquisition = (await database.query(
+        'stock_ledger',
+        where: "ticker = ? AND side = 'buy'",
+        whereArgs: [stock.ticker],
+      )).single;
+      expect(target['status'], 'scelle');
+      expect(acquisition['price_minor'], await dao.getPriceMinor(stock.ticker));
+      expect(acquisition['quantity'], stock.floatShares);
     },
   );
 }

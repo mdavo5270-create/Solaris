@@ -294,11 +294,7 @@ void main() {
     expect(hourly, BigInt.from(4_000_000));
   });
 
-  test('rembourse 30 % en BigInt et abrège les seuils vers le haut', () {
-    expect(
-      HoldingRules.closureRefundMinor(BigInt.from(10001)),
-      BigInt.from(3000),
-    );
+  test('abrège les seuils vers le haut et formate la valeur entière', () {
     expect(
       HoldingRules.abbreviatedLira(
         BigInt.from(44_030_992_500_000),

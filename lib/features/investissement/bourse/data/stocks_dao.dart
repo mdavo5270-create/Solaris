@@ -5,6 +5,8 @@ import '../../../../core/database/database_constants.dart';
 import '../../../../core/database/daos/business_dao.dart';
 import '../../../../core/engine/offline_calculator.dart';
 import '../../../wallet/rules/wallet_card_rules.dart';
+import '../../../business/holding/data/holding_dao.dart';
+import '../../../business/holding/rules/holding_config.dart';
 import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../rules/execution/fill_calculator.dart';
@@ -806,14 +808,51 @@ WHERE candle.timeframe = ?
     final sealedTickers = (await txn.query(
       'holding_sealed_positions',
     )).map((row) => row['ticker']! as String).toSet();
-    final holdingStateRows = await txn.query(
-      'holding_state',
-      where: "id = 1 AND status != 'cloturee'",
-      limit: 1,
+    Map<String, Object?>? holdingState;
+    var holdingNextEventAtMs = 0;
+    final holdingDao = HoldingDao(
+      catalog: catalog,
+      databaseProvider: _databaseProvider,
     );
-    final holdingState = holdingStateRows.isEmpty
-        ? null
-        : holdingStateRows.single;
+    Future<void> refreshHoldingSchedule() async {
+      final rows = await txn.query(
+        'holding_state',
+        where: "id = 1 AND status != 'cloturee'",
+        limit: 1,
+      );
+      holdingState = rows.isEmpty ? null : rows.single;
+      final state = holdingState;
+      if (state == null || state['status'] != 'en_cours') {
+        holdingNextEventAtMs = 0;
+        return;
+      }
+      final stage = state['current_stage']! as int;
+      if (stage >= 5) {
+        holdingNextEventAtMs = 0;
+        return;
+      }
+      final ends = state['stage_ends_at_ms'] as int?;
+      if (stage != 0) {
+        holdingNextEventAtMs = ends ?? 0;
+        return;
+      }
+      final started = state['stage_started_at_ms']! as int;
+      final sealedCount = Sqflite.firstIntValue(
+        await txn.rawQuery(
+          "SELECT COUNT(*) FROM holding_targets WHERE status = 'scelle'",
+        ),
+      )!;
+      final nextAcquisitionAt =
+          started +
+          (sealedCount + 1) *
+              HoldingConfig.stageDurationMs(0) ~/
+              HoldingConfig.topCount;
+      holdingNextEventAtMs = ends == null || nextAcquisitionAt < ends
+          ? nextAcquisitionAt
+          : ends;
+    }
+
+    await refreshHoldingSchedule();
     var holdingDividendMinor = BigInt.zero;
     var businessDividendMinor = BigInt.zero;
     final eventRows = <Map<String, Object?>>[];
@@ -834,6 +873,7 @@ WHERE candle.timeframe = ?
       for (final event in context.events) {
         eventRows.add(MarketSession.eventRow(event, atMs));
       }
+      final oldPrices = <String, int>{};
       for (final stock in catalog) {
         final asset = session.assets[stock.ticker]!;
         final state = asset.state;
@@ -881,7 +921,7 @@ WHERE candle.timeframe = ?
               if (isSealed) {
                 holdingDividendMinor += BigInt.from(amountMinor);
                 businessDividendMinor += BigInt.from(amountMinor);
-                final cashBefore = holdingState['cash_minor']! as int;
+                final cashBefore = holdingState!['cash_minor']! as int;
                 holdingLedgerRows
                   ..add({
                     'event_type': 'dividend_received',
@@ -906,13 +946,14 @@ WHERE candle.timeframe = ?
               } else {
                 session.cash += amountMinor;
               }
-              dividendRows.add({
-                'ticker': stock.ticker,
-                'amount_minor': amountMinor,
-                'created_at': atMs,
-                'tick': tick,
-              });
             }
+            dividendRows.add({
+              'ticker': stock.ticker,
+              'amount_minor': amountMinor,
+              'capped_minor': grossDividend - amountMinor,
+              'created_at': atMs,
+              'tick': tick,
+            });
             // Un droit né puis payé pendant ce rejeu n'a jamais été stocké.
             if (!createdEntitlements.remove(key)) {
               paidStoredEntitlements.add(entitlement);
@@ -937,6 +978,18 @@ WHERE candle.timeframe = ?
         }
         state.priceMinor = newPrice;
         engine.updateAverages(state);
+        oldPrices[stock.ticker] = oldPrice;
+      }
+      if (holdingNextEventAtMs > 0 && atMs >= holdingNextEventAtMs) {
+        sealedTickers.addAll(
+          await holdingDao.advanceMarketTick(txn, session, atMs),
+        );
+        await refreshHoldingSchedule();
+      }
+      for (final stock in catalog) {
+        final asset = session.assets[stock.ticker]!;
+        final newPrice = asset.state.priceMinor;
+        final oldPrice = oldPrices[stock.ticker]!;
         final orders = ordersByTicker[stock.ticker];
         if (orders != null) {
           for (final order in orders) {
@@ -993,6 +1046,7 @@ WHERE candle.timeframe = ?
       batch.insert('stock_dividend_ledger', row);
     }
     if (holdingState != null && holdingDividendMinor > BigInt.zero) {
+      final dividendState = holdingState!;
       final businessRows = await txn.query(
         'bank_accounts',
         columns: const ['balance_minor'],
@@ -1004,9 +1058,9 @@ WHERE candle.timeframe = ?
         throw StateError('Compte Business introuvable pour le dividende.');
       }
       batch.update('holding_state', {
-        'cash_minor': holdingState['cash_minor']! as int,
+        'cash_minor': dividendState['cash_minor']! as int,
         'dividends_total_minor': _sqliteInt(
-          BigInt.from(holdingState['dividends_total_minor']! as int) +
+          BigInt.from(dividendState['dividends_total_minor']! as int) +
               holdingDividendMinor,
         ),
         'updated_at_ms': updatedAt,

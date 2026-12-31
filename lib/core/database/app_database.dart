@@ -15,6 +15,7 @@ import 'migrations/database_migration_v12.dart';
 import 'migrations/database_migration_v13.dart';
 import 'migrations/database_migration_v14.dart';
 import 'migrations/database_migration_v15.dart';
+import 'migrations/database_migration_v16.dart';
 import 'migrations/database_migration_v2.dart';
 import 'migrations/database_migration_v3.dart';
 import 'migrations/database_migration_v4.dart';
@@ -66,6 +67,7 @@ class AppDatabase {
         await _runMigration(db, DatabaseMigrationV13.statements);
         await _runMigration(db, DatabaseMigrationV14.statements);
         await _runMigration(db, DatabaseMigrationV15.statements);
+        await _runMigration(db, DatabaseMigrationV16.statements);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 1) {
@@ -112,6 +114,9 @@ class AppDatabase {
         }
         if (oldVersion < 15) {
           await _runMigration(db, DatabaseMigrationV15.statements);
+        }
+        if (oldVersion < 16) {
+          await _runMigration(db, DatabaseMigrationV16.statements);
         }
       },
     );

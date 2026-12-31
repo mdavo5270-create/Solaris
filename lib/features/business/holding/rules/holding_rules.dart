@@ -145,11 +145,6 @@ abstract final class HoldingRules {
         .toInt();
   }
 
-  static BigInt closureRefundMinor(BigInt portfolioValueMinor) =>
-      portfolioValueMinor *
-      BigInt.from(HoldingConfig.closureRefundBps) ~/
-      BigInt.from(10000);
-
   static bool outperformsIndex({
     required BigInt portfolioValueMinor,
     required BigInt portfolioBasisMinor,

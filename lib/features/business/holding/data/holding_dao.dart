@@ -4,7 +4,9 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/daos/business_dao.dart';
 import '../../../../core/database/database_constants.dart';
+import '../../../../core/engine/account_balance_events.dart';
 import '../../../investissement/bourse/catalog/stock_definition.dart';
+import '../../../investissement/bourse/data/market_session.dart';
 import '../rules/holding_config.dart';
 import '../rules/holding_rules.dart';
 import 'holding_models.dart';
@@ -23,12 +25,18 @@ class HoldingDao {
 
   Future<HoldingSnapshot> read() async {
     final db = await databaseProvider();
-    return db.transaction((txn) async {
+    var balanceChanged = false;
+    final snapshot = await db.transaction((txn) async {
       final now = _now();
+      final before = await _account(txn, DatabaseConstants.accountStocks);
       await _reconcileSealState(txn, now);
       await _advance(txn, now);
+      balanceChanged =
+          before != await _account(txn, DatabaseConstants.accountStocks);
       return _read(txn, now);
     });
+    if (balanceChanged) AccountBalanceEvents.notify();
+    return snapshot;
   }
 
   Future<void> _pauseAcquisition(
@@ -212,7 +220,7 @@ class HoldingDao {
       final price = market['price_minor']! as int;
       final positions = await txn.query(
         'stock_positions',
-        columns: const ['quantity'],
+        columns: const ['quantity', 'average_cost_minor'],
         where: 'ticker = ?',
         whereArgs: [ticker],
       );
@@ -220,12 +228,14 @@ class HoldingDao {
           ? 0
           : positions.single['quantity']! as int;
       final missing = math.max(0, (next['float_shares']! as int) - owned);
-      if (missing > (market['available_shares']! as int)) {
+      final available = market['available_shares']! as int;
+      if (missing > available) {
         return HoldingActionResult.unavailable;
       }
       final cost = BigInt.from(price) * BigInt.from(missing);
       final reserve = BigInt.from(state['remaining_reserve_minor']! as int);
       final topUp = cost > reserve ? cost - reserve : BigInt.zero;
+      await _cancelOpenOrders(txn, ticker, now);
       final accounts = await txn.query(
         'bank_accounts',
         columns: const ['balance_minor'],
@@ -252,13 +262,70 @@ class HoldingDao {
           atMs: now,
         );
       }
+      if (missing > 0) {
+        final totalShares = owned + missing;
+        final oldCost = positions.isEmpty
+            ? BigInt.zero
+            : BigInt.from(positions.single['average_cost_minor']! as int) *
+                  BigInt.from(owned);
+        final averageCost = _sqliteInt(
+          (oldCost + cost) ~/ BigInt.from(totalShares),
+        );
+        await txn.insert('stock_positions', {
+          'ticker': ticker,
+          'quantity': totalShares,
+          'average_cost_minor': averageCost,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await txn.update(
+          'market_state',
+          {'available_shares': available - missing},
+          where: 'ticker = ?',
+          whereArgs: [ticker],
+        );
+        await txn.insert('stock_ledger', {
+          'ticker': ticker,
+          'quantity': missing,
+          'price_minor': price,
+          'fees_minor': 0,
+          'side': 'buy',
+          'created_at': now,
+          'credited_minor': 0,
+          'capped_minor': 0,
+        });
+      }
+      final remainingReserve = reserve + topUp - cost;
       final acquired = (await txn.query(
         'holding_targets',
-        where: "status = 'scelle'",
+        where: "status = 'scelle' OR ticker = ?",
+        whereArgs: [ticker],
       )).length;
       final adjustedStart =
           now -
           acquired * HoldingConfig.stageDurationMs(0) ~/ HoldingConfig.topCount;
+      await txn.insert('holding_sealed_positions', {
+        'ticker': ticker,
+        'sealed_at_ms': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      await txn.update(
+        'holding_targets',
+        {
+          'status': 'scelle',
+          'acquired_cost_minor': _sqliteInt(cost),
+          'sealed_at_ms': now,
+        },
+        where: 'ticker = ?',
+        whereArgs: [ticker],
+      );
+      await _insertLedger(
+        txn,
+        type: 'acquisition',
+        direction: 'debit',
+        amount: _sqliteInt(cost),
+        balanceAfter: remainingReserve,
+        ticker: ticker,
+        note: 'Acquisition au cours courant et scellement à la reprise.',
+        atMs: now,
+      );
       await txn.update('holding_state', {
         'status': 'en_cours',
         'pause_started_at_ms': null,
@@ -267,7 +334,10 @@ class HoldingDao {
         'reserved_budget_minor': _sqliteInt(
           BigInt.from(state['reserved_budget_minor']! as int) + topUp,
         ),
-        'remaining_reserve_minor': _sqliteInt(reserve + topUp),
+        'remaining_reserve_minor': _sqliteInt(remainingReserve),
+        'acquisition_cost_minor': _sqliteInt(
+          BigInt.from(state['acquisition_cost_minor']! as int) + cost,
+        ),
         'updated_at_ms': now,
       }, where: 'id = 1');
       return HoldingActionResult.success;
@@ -338,30 +408,6 @@ class HoldingDao {
         return HoldingActionResult.unavailable;
       }
       final now = _now();
-      final positions = await txn.query('holding_sealed_positions');
-      final prices = {
-        for (final row in await txn.query(
-          'market_state',
-          columns: const ['ticker', 'price_minor'],
-        ))
-          row['ticker']! as String: row['price_minor']! as int,
-      };
-      BigInt capitalized = BigInt.zero;
-      for (final row in positions) {
-        final ticker = row['ticker']! as String;
-        final shares = await txn.query(
-          'stock_positions',
-          columns: const ['quantity'],
-          where: 'ticker = ?',
-          whereArgs: [ticker],
-        );
-        if (shares.isNotEmpty) {
-          capitalized +=
-              BigInt.from(shares.single['quantity']! as int) *
-              BigInt.from(prices[ticker] ?? 0);
-        }
-      }
-      final refund = HoldingRules.closureRefundMinor(capitalized);
       final cash = BigInt.from(state['cash_minor']! as int);
       final businessRows = await txn.query(
         'bank_accounts',
@@ -372,7 +418,7 @@ class HoldingDao {
       final businessBalance = BigInt.from(
         businessRows.single['balance_minor']! as int,
       );
-      final businessCredit = cash + refund;
+      final businessCredit = cash;
       await txn.update(
         'bank_accounts',
         {'balance_minor': _sqliteInt(businessBalance + businessCredit)},
@@ -390,17 +436,15 @@ class HoldingDao {
           atMs: now,
         );
       }
-      await _insertLedger(
-        txn,
-        type: 'closure_refund',
-        direction: 'credit',
-        amount: _sqliteInt(refund),
-        balanceAfter: businessBalance + businessCredit,
-        note: 'Remboursement de 30 % de la valeur courante des titres.',
-        atMs: now,
-      );
       final unusedReserve = state['remaining_reserve_minor']! as int;
       if (unusedReserve > 0) {
+        final stockRows = await txn.query(
+          'bank_accounts',
+          columns: const ['balance_minor'],
+          where: 'id = ?',
+          whereArgs: [DatabaseConstants.accountStocks],
+        );
+        final stockBalance = stockRows.single['balance_minor']! as int;
         await txn.rawUpdate(
           'UPDATE bank_accounts SET balance_minor = balance_minor + ? WHERE id = ?',
           [unusedReserve, DatabaseConstants.accountStocks],
@@ -410,7 +454,7 @@ class HoldingDao {
           type: 'closure_reserve_return',
           direction: 'credit',
           amount: unusedReserve,
-          balanceAfter: BigInt.from(unusedReserve),
+          balanceAfter: BigInt.from(stockBalance + unusedReserve),
           note: 'Réserve non dépensée restituée au Compte Titres.',
           atMs: now,
         );
@@ -430,6 +474,196 @@ class HoldingDao {
       }, where: 'id = 1');
       return HoldingActionResult.success;
     });
+  }
+
+  Future<Set<String>> advanceMarketTick(
+    Transaction txn,
+    MarketSession session,
+    int atMs,
+  ) async {
+    await _reconcileSealState(txn, atMs);
+    session.sealedTickers.addAll(
+      (await txn.query(
+        'holding_sealed_positions',
+        columns: const ['ticker'],
+      )).map((row) => row['ticker']! as String),
+    );
+    final newlySealed = <String>{};
+    var state = await _businessDao.holdingState(txn);
+    if (state == null || state['status'] != 'en_cours') return newlySealed;
+
+    var stage = state['current_stage']! as int;
+    var started = state['stage_started_at_ms']! as int;
+    var ends = state['stage_ends_at_ms'] as int?;
+    if (stage == 0) {
+      final duration = HoldingConfig.stageDurationMs(0);
+      final due = HoldingRules.dueAcquisitions(
+        elapsedMs: atMs - started,
+        durationMs: duration,
+        totalTargets: HoldingConfig.topCount,
+      );
+      final acquiredRows = await txn.query(
+        'holding_targets',
+        where: "status = 'scelle'",
+      );
+      var acquired = acquiredRows.length;
+      final dueRows = await txn.query(
+        'holding_targets',
+        where: "status = 'en_attente'",
+        orderBy: 'rank',
+        limit: math.max(0, due - acquired),
+      );
+      var reserve = state['remaining_reserve_minor']! as int;
+      for (final target in dueRows) {
+        final ticker = target['ticker']! as String;
+        final asset = session.assets[ticker];
+        if (asset == null) {
+          await _pauseAcquisition(
+            txn,
+            now: atMs,
+            acquired: acquired,
+            duration: duration,
+            ticker: ticker,
+            amountMinor: BigInt.zero,
+            reserveMinor: reserve,
+            note:
+                'Cours indisponible pour $ticker ; acquisition mise en pause.',
+          );
+          return newlySealed;
+        }
+        final holding = session.holdings[ticker];
+        final owned = holding?.quantity ?? 0;
+        final missing = math.max(0, (target['float_shares']! as int) - owned);
+        final price = asset.state.priceMinor;
+        final cost = BigInt.from(price) * BigInt.from(missing);
+        if (cost > BigInt.from(reserve)) {
+          await _pauseAcquisition(
+            txn,
+            now: atMs,
+            acquired: acquired,
+            duration: duration,
+            ticker: ticker,
+            amountMinor: cost - BigInt.from(reserve),
+            reserveMinor: reserve,
+            note:
+                'Fonds insuffisants pour acquérir $ticker au cours de '
+                '${HoldingRules.exactLira(BigInt.from(price))}. '
+                '[cours_minor=$price]',
+          );
+          return newlySealed;
+        }
+        if (missing > asset.available) {
+          await _pauseAcquisition(
+            txn,
+            now: atMs,
+            acquired: acquired,
+            duration: duration,
+            ticker: ticker,
+            amountMinor: BigInt.zero,
+            reserveMinor: reserve,
+            note:
+                'Parts insuffisantes pour $ticker au cours de '
+                '${HoldingRules.exactLira(BigInt.from(price))} : '
+                '$missing manquantes, ${asset.available} disponibles. '
+                '[cours_minor=$price]',
+          );
+          return newlySealed;
+        }
+        if (missing > 0) {
+          session.acquireForHolding(
+            ticker: ticker,
+            quantity: missing,
+            priceMinor: price,
+            atMs: atMs,
+          );
+        }
+        session.cancelSealedOrders(ticker, atMs);
+        final costMinor = _sqliteInt(cost);
+        reserve -= costMinor;
+        await txn.insert('holding_sealed_positions', {
+          'ticker': ticker,
+          'sealed_at_ms': atMs,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.update(
+          'holding_targets',
+          {
+            'status': 'scelle',
+            'acquired_cost_minor': costMinor,
+            'sealed_at_ms': atMs,
+          },
+          where: 'ticker = ?',
+          whereArgs: [ticker],
+        );
+        await txn.update('holding_state', {
+          'remaining_reserve_minor': reserve,
+          'acquisition_cost_minor': _sqliteInt(
+            BigInt.from(state!['acquisition_cost_minor']! as int) + cost,
+          ),
+          'updated_at_ms': atMs,
+        }, where: 'id = 1');
+        await _insertLedger(
+          txn,
+          type: 'acquisition',
+          direction: 'debit',
+          amount: costMinor,
+          balanceAfter: BigInt.from(reserve),
+          ticker: ticker,
+          note: 'Acquisition au cours du tick et scellement immédiat.',
+          atMs: atMs,
+        );
+        newlySealed.add(ticker);
+        acquired++;
+        state = (await _businessDao.holdingState(txn))!;
+      }
+
+      state = (await _businessDao.holdingState(txn))!;
+      final remainingTargets = await txn.query(
+        'holding_targets',
+        where: "status != 'scelle'",
+      );
+      ends = state['stage_ends_at_ms'] as int?;
+      if (remainingTargets.isEmpty && ends != null && atMs >= ends) {
+        started = ends;
+        final leftover = state['remaining_reserve_minor']! as int;
+        await txn.update('holding_state', {
+          'current_stage': 1,
+          'status': 'en_cours',
+          'stage_started_at_ms': started,
+          'stage_ends_at_ms': started + HoldingConfig.stageDurationMs(1),
+          'updated_at_ms': atMs,
+        }, where: 'id = 1');
+        if (leftover > 0) {
+          await _insertLedger(
+            txn,
+            type: 'reserve_retained',
+            direction: 'information',
+            amount: leftover,
+            balanceAfter: BigInt.from(leftover),
+            note:
+                'Réserve non dépensée conservée pour restitution à la clôture.',
+            atMs: atMs,
+          );
+        }
+        stage = 1;
+        ends = started + HoldingConfig.stageDurationMs(1);
+      } else {
+        return newlySealed;
+      }
+    }
+
+    while (stage < 5 && ends != null && atMs >= ends) {
+      stage++;
+      started = ends;
+      ends = stage == 5 ? null : started + HoldingConfig.stageDurationMs(stage);
+      await txn.update('holding_state', {
+        'current_stage': stage,
+        'status': stage == 5 ? 'active' : 'en_cours',
+        'stage_started_at_ms': started,
+        'stage_ends_at_ms': ends,
+        'updated_at_ms': atMs,
+      }, where: 'id = 1');
+    }
+    return newlySealed;
   }
 
   Future<HoldingSnapshot> _read(DatabaseExecutor db, int now) async {
@@ -729,6 +963,7 @@ class HoldingDao {
           );
           return;
         }
+        await _cancelOpenOrders(txn, ticker, now);
         if (missing > 0) {
           final nextShares = owned + missing;
           final oldCost = sharesRows.isEmpty
@@ -756,8 +991,9 @@ class HoldingDao {
             'fees_minor': 0,
             'side': 'buy',
             'created_at': now,
+            'credited_minor': 0,
+            'capped_minor': 0,
           });
-          await _cancelOpenOrders(txn, ticker, now);
         }
         await txn.insert('holding_sealed_positions', {
           'ticker': ticker,
@@ -802,24 +1038,23 @@ class HoldingDao {
       if (remainingTargets.isEmpty && ends != null && now >= ends) {
         final stageOneStart = ends;
         final leftover = state!['remaining_reserve_minor']! as int;
-        final cash = state['cash_minor']! as int;
         await txn.update('holding_state', {
           'current_stage': 1,
           'status': 'en_cours',
           'stage_started_at_ms': stageOneStart,
           'stage_ends_at_ms': stageOneStart + HoldingConfig.stageDurationMs(1),
-          'remaining_reserve_minor': 0,
-          'cash_minor': cash + leftover,
+          'remaining_reserve_minor': leftover,
           'updated_at_ms': now,
         }, where: 'id = 1');
         if (leftover > 0) {
           await _insertLedger(
             txn,
-            type: 'reserve_to_treasury',
-            direction: 'credit',
+            type: 'reserve_retained',
+            direction: 'information',
             amount: leftover,
-            balanceAfter: BigInt.from(cash + leftover),
-            note: 'Réserve non dépensée transférée à la trésorerie Holding.',
+            balanceAfter: BigInt.from(leftover),
+            note:
+                'Réserve non dépensée conservée pour restitution à la clôture.',
             atMs: now,
           );
         }

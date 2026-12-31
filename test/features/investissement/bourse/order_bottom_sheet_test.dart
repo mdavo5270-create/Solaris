@@ -4,6 +4,7 @@ import 'package:solaris/core/format/money_format.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
 import 'package:solaris/features/investissement/bourse/application/stocks_providers.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
+import 'package:solaris/features/investissement/bourse/contracts/trading_api.dart';
 import 'package:solaris/features/investissement/bourse/rules/execution/fill_calculator.dart';
 import 'package:solaris/features/investissement/bourse/ui/widgets/order_bottom_sheet.dart';
 
@@ -133,6 +134,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.lastSellQuantity, 5);
   });
+
+  testWidgets('warns about capped profit before confirming a sale', (
+    tester,
+  ) async {
+    final api = _CappedTradingApi(quote: quote);
+    final providers = StocksProviders(api)
+      ..quotes = [quote]
+      ..positions = [
+        StockPosition(stock: stock, quantity: 5, averageCostMinor: 10000),
+      ];
+    addTearDown(providers.dispose);
+    await _openSheet(tester, providers, stock, side: OrderSide.sell);
+
+    expect(
+      find.textContaining('de bénéfice ne seront pas crédités'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 }
 
 Future<void> _openSheet(
@@ -232,4 +252,23 @@ class _FakeStocksApi implements StocksApi {
   @override
   Future<OrderResult> sellAll(StockDefinition stock) async =>
       OrderResult.filled;
+}
+
+class _CappedTradingApi extends _FakeStocksApi implements TradingApi {
+  _CappedTradingApi({required super.quote});
+
+  @override
+  Future<int> maxQuantity(OrderRequest request, {int? budgetMinor}) async => 5;
+
+  @override
+  Future<OrderPreview> preview(OrderRequest request) async =>
+      const OrderPreview(
+        subtotalMinor: 12500,
+        feesMinor: 100,
+        totalMinor: 12400,
+        cappedProfitLossMinor: 12345,
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

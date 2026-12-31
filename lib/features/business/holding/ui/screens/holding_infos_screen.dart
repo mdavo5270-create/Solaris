@@ -78,15 +78,14 @@ class HoldingInfosScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'À la clôture, les positions scellées seront restituées et '
-                  '30 % de leur valeur courante seront versés au Compte Business.',
+                  'À la clôture, vous gardez tous vos titres, qui sont '
+                  'déscellés. La trésorerie est versée au Compte Business et '
+                  'la réserve inutilisée revient au Compte Titres.',
                   style: TextStyle(color: HoldingColors.muted, height: 1.5),
                 ),
                 const SizedBox(height: 12),
                 HoldingPrimaryButton(
-                  label:
-                      'Fermer la Holding · '
-                      '${HoldingRules.abbreviatedLira(HoldingRules.closureRefundMinor(value))}',
+                  label: 'Fermer la Holding',
                   icon: Icons.close_rounded,
                   onPressed: controller.busy
                       ? null

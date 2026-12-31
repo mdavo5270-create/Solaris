@@ -133,6 +133,7 @@ class MarketSession {
     required this.capMinor,
     required this.tick,
     required this.calculator,
+    required this.sealedTickers,
   }) : _initialCash = cash,
        _initialHoldings = holdings.keys.toSet();
 
@@ -206,6 +207,10 @@ class MarketSession {
       ))
         LiveOrder.fromRow(row),
     ];
+    final sealedTickers = (await txn.query(
+      'holding_sealed_positions',
+      columns: const ['ticker'],
+    )).map((row) => row['ticker']! as String).toSet();
     return MarketSession._(
       engine: engine,
       assets: assets,
@@ -217,6 +222,7 @@ class MarketSession {
       ),
       tick: profile['current_tick']! as int,
       calculator: calculator ?? FillCalculator(config: engine.config),
+      sealedTickers: sealedTickers,
     );
   }
 
@@ -225,6 +231,7 @@ class MarketSession {
   final Map<String, Holding> holdings;
   final List<LiveOrder> orders;
   final FillCalculator calculator;
+  final Set<String> sealedTickers;
 
   /// Null : carte sans plafond.
   final int? capMinor;
@@ -327,6 +334,9 @@ class MarketSession {
   /// Achat au marché, ou remplissage d'un ordre limite si [order] est fourni.
   OrderResult buy(String ticker, int quantity, int atMs, {LiveOrder? order}) {
     if (quantity <= 0) return OrderResult.invalidQuantity;
+    if (sealedTickers.contains(ticker)) {
+      return OrderResult.insufficientAvailableShares;
+    }
     final a = asset(ticker);
     final fill = quoteBuy(ticker, quantity);
     final gross = fill.grossMinor;
@@ -359,7 +369,15 @@ class MarketSession {
       ..consumedBuy += quantity
       ..dirty = true;
     _impact(a, true, a.consumedBuy - quantity, a.consumedBuy);
-    _record(ticker, OrderSide.buy, quantity, fill.unitMinor, fees, atMs);
+    _record(
+      ticker,
+      OrderSide.buy,
+      quantity,
+      fill.unitMinor,
+      fees,
+      atMs,
+      creditedMinor: 0,
+    );
     _progress(order, quantity, gross, fees, atMs);
     return OrderResult.filled;
   }
@@ -367,6 +385,7 @@ class MarketSession {
   /// Vente au marché, ou exécution d'un ordre de vente.
   OrderResult sell(String ticker, int quantity, int atMs, {LiveOrder? order}) {
     if (quantity <= 0) return OrderResult.invalidQuantity;
+    if (sealedTickers.contains(ticker)) return OrderResult.insufficientShares;
     final holding = holdings[ticker];
     final usable = order == null ? freeShares(ticker) : order.reservedShares;
     if (holding == null || quantity > usable || quantity > holding.quantity) {
@@ -387,14 +406,14 @@ class MarketSession {
         ? (BigInt.from(net) - basis).toInt()
         : 0;
     // Le plafond de la carte tient compte des sommes réservées.
-    cash +=
-        net -
-        profit +
-        allowedEarningsMinor(
-          balanceMinor: cash + reservedCash,
-          earningsMinor: profit,
-          capMinor: capMinor,
-        );
+    final creditedProfit = allowedEarningsMinor(
+      balanceMinor: cash + reservedCash,
+      earningsMinor: profit,
+      capMinor: capMinor,
+    );
+    final cappedProfit = profit - creditedProfit;
+    final credited = net - profit + creditedProfit;
+    cash += credited;
     holding.quantity -= quantity;
     _touchedHoldings.add(ticker);
     order?.reservedShares -= quantity;
@@ -403,7 +422,16 @@ class MarketSession {
       ..consumedSell += quantity
       ..dirty = true;
     _impact(a, false, a.consumedSell - quantity, a.consumedSell);
-    _record(ticker, OrderSide.sell, quantity, fill.unitMinor, fees, atMs);
+    _record(
+      ticker,
+      OrderSide.sell,
+      quantity,
+      fill.unitMinor,
+      fees,
+      atMs,
+      creditedMinor: credited,
+      cappedMinor: cappedProfit,
+    );
     _progress(order, quantity, gross, fees, atMs);
     return OrderResult.filled;
   }
@@ -414,8 +442,10 @@ class MarketSession {
     int quantity,
     int unit,
     int fees,
-    int atMs,
-  ) {
+    int atMs, {
+    int? creditedMinor,
+    int cappedMinor = 0,
+  }) {
     _touchedHoldings.add(ticker);
     ledger.add({
       'ticker': ticker,
@@ -424,7 +454,75 @@ class MarketSession {
       'fees_minor': fees,
       'side': side.name,
       'created_at': atMs,
+      'credited_minor': creditedMinor,
+      'capped_minor': cappedMinor,
     });
+  }
+
+  int cappedProfitLossMinor({
+    required String ticker,
+    required int quantity,
+    required int netProceedsMinor,
+  }) {
+    final holding = holdings[ticker];
+    if (holding == null || quantity <= 0) return 0;
+    final basis = BigInt.from(holding.averageCostMinor) * BigInt.from(quantity);
+    final proceeds = BigInt.from(netProceedsMinor);
+    final profit = proceeds > basis ? (proceeds - basis).toInt() : 0;
+    final credited = allowedEarningsMinor(
+      balanceMinor: cash + reservedCash,
+      earningsMinor: profit,
+      capMinor: capMinor,
+    );
+    return profit - credited;
+  }
+
+  void acquireForHolding({
+    required String ticker,
+    required int quantity,
+    required int priceMinor,
+    required int atMs,
+  }) {
+    if (quantity <= 0) return;
+    if (sealedTickers.contains(ticker)) {
+      throw StateError('La position $ticker est déjà scellée.');
+    }
+    final a = asset(ticker);
+    if (quantity > a.available) {
+      throw StateError('Flottant insuffisant pour $ticker.');
+    }
+    final holding = holdings[ticker] ??= Holding(0, 0, stored: false);
+    final totalShares = holding.quantity + quantity;
+    final totalCost =
+        BigInt.from(holding.averageCostMinor) * BigInt.from(holding.quantity) +
+        BigInt.from(priceMinor) * BigInt.from(quantity);
+    holding
+      ..quantity = totalShares
+      ..averageCostMinor = (totalCost ~/ BigInt.from(totalShares)).toInt();
+    a
+      ..available -= quantity
+      ..dirty = true;
+    _touchedHoldings.add(ticker);
+    _record(
+      ticker,
+      OrderSide.buy,
+      quantity,
+      priceMinor,
+      0,
+      atMs,
+      creditedMinor: 0,
+    );
+  }
+
+  void cancelSealedOrders(String ticker, int atMs) {
+    sealedTickers.add(ticker);
+    for (final order in orders) {
+      if (order.ticker != ticker || !order.status.isOpen) continue;
+      close(order, OrderStatus.cancelled, atMs);
+      order
+        ..failReason = 'sealed_by_holding'
+        ..dirty = true;
+    }
   }
 
   void _progress(LiveOrder? order, int quantity, int gross, int fees, int at) {
@@ -459,6 +557,13 @@ class MarketSession {
     final expires = order.expiresTick;
     if (expires != null && tick >= expires) {
       close(order, OrderStatus.expired, atMs);
+      return;
+    }
+    if (sealedTickers.contains(order.ticker)) {
+      close(order, OrderStatus.cancelled, atMs);
+      order
+        ..failReason = 'sealed_by_holding'
+        ..dirty = true;
       return;
     }
     final a = asset(order.ticker);

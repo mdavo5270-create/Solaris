@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_constants.dart';
+import '../../../../core/engine/account_balance_events.dart';
 import 'models/construction_models.dart';
 import '../rules/construction_rules.dart';
 
@@ -119,7 +120,7 @@ class ConstructionRepository implements ConstructionStore {
     required int nowMs,
   }) async {
     final db = await _database();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final existing = await txn.query(
         'construction_companies',
         columns: const ['id'],
@@ -175,6 +176,10 @@ class ConstructionRepository implements ConstructionStore {
       });
       return ConstructionOperationResult.success;
     });
+    if (result == ConstructionOperationResult.success) {
+      AccountBalanceEvents.notify();
+    }
+    return result;
   }
 
   @override
@@ -185,7 +190,7 @@ class ConstructionRepository implements ConstructionStore {
     final cleanName = _cleanName(name);
     if (cleanName == null) return ConstructionOperationResult.invalidInput;
     final db = await _database();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final company = await _company(txn);
       if (company == null) return ConstructionOperationResult.notFound;
       if (nowMs < (company['started_at_ms']! as int)) {
@@ -210,6 +215,10 @@ class ConstructionRepository implements ConstructionStore {
       );
       return ConstructionOperationResult.success;
     });
+    if (result == ConstructionOperationResult.success) {
+      AccountBalanceEvents.notify();
+    }
+    return result;
   }
 
   @override
@@ -237,7 +246,7 @@ class ConstructionRepository implements ConstructionStore {
       return ConstructionOperationResult.invalidInput;
     }
     final db = await _database();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final company = await _company(txn);
       if (company == null) return ConstructionOperationResult.notFound;
       if (nowMs < (company['started_at_ms']! as int)) {
@@ -278,6 +287,10 @@ class ConstructionRepository implements ConstructionStore {
       }
       return ConstructionOperationResult.success;
     });
+    if (result == ConstructionOperationResult.success) {
+      AccountBalanceEvents.notify();
+    }
+    return result;
   }
 
   @override
@@ -287,7 +300,7 @@ class ConstructionRepository implements ConstructionStore {
   }) async {
     final building = catalog.building(buildingId);
     final db = await _database();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final company = await _company(txn);
       if (company == null) return ConstructionOperationResult.notFound;
       final startedAtMs = company['started_at_ms']! as int;
@@ -356,6 +369,10 @@ class ConstructionRepository implements ConstructionStore {
       }
       return ConstructionOperationResult.success;
     });
+    if (result == ConstructionOperationResult.success) {
+      AccountBalanceEvents.notify();
+    }
+    return result;
   }
 
   @override
@@ -364,7 +381,7 @@ class ConstructionRepository implements ConstructionStore {
     required int nowMs,
   }) async {
     final db = await _database();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final company = await _company(txn);
       if (company == null) return ConstructionOperationResult.notFound;
       if (nowMs < (company['started_at_ms']! as int)) {
@@ -405,12 +422,16 @@ class ConstructionRepository implements ConstructionStore {
       );
       return ConstructionOperationResult.success;
     });
+    if (result == ConstructionOperationResult.success) {
+      AccountBalanceEvents.notify();
+    }
+    return result;
   }
 
   @override
   Future<int?> closeCompany({required int nowMs}) async {
     final db = await _database();
-    return db.transaction((txn) async {
+    final refund = await db.transaction((txn) async {
       final company = await _company(txn);
       if (company == null) return null;
       final startedAtMs = company['started_at_ms']! as int;
@@ -440,6 +461,8 @@ class ConstructionRepository implements ConstructionStore {
       await txn.delete('construction_companies', where: 'id = 1');
       return refund;
     });
+    if (refund != null && refund > 0) AccountBalanceEvents.notify();
+    return refund;
   }
 
   Future<Map<String, Object?>?> _company(DatabaseExecutor db) async {

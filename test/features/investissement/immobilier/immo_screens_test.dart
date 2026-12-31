@@ -215,7 +215,31 @@ void main() {
     await tester.tap(find.text('Vendre'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Frais de vente (12,0 %)'), findsOneWidget);
-    expect(find.textContaining('Montant net crédité'), findsOneWidget);
+    expect(find.textContaining('Montant réellement crédité'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('avertit du bénéfice plafonné avant la vente', (tester) async {
+    usePhone(tester);
+    final repository = _FakeRepository(catalog)
+      .._immoBalanceMinor = 9999999
+      .._purchasePriceMinor = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OwnedPropertyScreen(
+          controller: await controller(repository: repository),
+          propertyId: villa.id,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Vendre'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Plafond atteint'), findsOneWidget);
+    expect(find.textContaining('ne seront pas crédités'), findsOneWidget);
+    expect(find.textContaining('Montant réellement crédité'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
   });
@@ -327,6 +351,7 @@ class _FakeRepository implements ImmoRepository {
   final Map<String, Map<String, int>> equippedSlotsByCard = {};
   int _immoBalanceMinor = 0;
   int _checkingBalanceMinor = 100000000;
+  int? _purchasePriceMinor;
 
   @override
   Future<void> initialize(List<PropertyDefinition> catalog) async {}
@@ -342,9 +367,9 @@ class _FakeRepository implements ImmoRepository {
     owned: {
       'p16': OwnedProperty(
         property: catalog.singleWhere((property) => property.id == 'p16'),
-        purchasePriceMinor: catalog
-            .singleWhere((property) => property.id == 'p16')
-            .priceMinor,
+        purchasePriceMinor:
+            _purchasePriceMinor ??
+            catalog.singleWhere((property) => property.id == 'p16').priceMinor,
         upgrades: const {},
         upgradeSpendMinor: 0,
       ),

@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../../../core/engine/account_balance_events.dart';
 import '../../../../core/database/database_constants.dart';
 import '../catalog/crypto_definition.dart';
 import '../contracts/crypto_api.dart';
@@ -234,14 +235,18 @@ class CryptoService implements CryptoApi {
     String to,
     int amount,
     String kind,
-  ) => _repository.transaction((dao) async {
-    final check = _validator.funds(amount, await dao.balance(from));
-    if (!check.isSuccess) return check;
-    await dao.addToBalance(from, -amount);
-    await dao.addToBalance(to, amount);
-    await dao.record(kind: kind, totalMinor: amount, at: _ms);
-    return check;
-  });
+  ) async {
+    final result = await _repository.transaction((dao) async {
+      final check = _validator.funds(amount, await dao.balance(from));
+      if (!check.isSuccess) return check;
+      await dao.addToBalance(from, -amount);
+      await dao.addToBalance(to, amount);
+      await dao.record(kind: kind, totalMinor: amount, at: _ms);
+      return check;
+    });
+    if (result.isSuccess) AccountBalanceEvents.notify();
+    return result;
+  }
 
   @override
   Future<QuoteLock> lockQuote(String symbol) async {
@@ -371,80 +376,85 @@ class CryptoService implements CryptoApi {
   Future<CryptoResult> buyUnits(QuoteLock lock, int units) =>
       _buyWithOrder(lock, previewBuyUnits(lock, units));
 
-  Future<CryptoResult> _buyWithOrder(QuoteLock lock, CryptoOrder order) =>
-      _clockRollback || now().isBefore(lock.createdAt)
-      ? Future.value(const CryptoResult.failed(CryptoFailure.clockRollback))
-      : _repository.transaction((dao) async {
-          final row = await dao.marketRow(lock.symbol);
-          final check = _validator.buy(
-            expired: _usedLocks[lock] == true || lock.isExpired(now()),
-            units: order.units,
-            availableUnits: row.availableUnits,
-            totalMinor: order.totalMinor,
-            balanceMinor: await dao.balance(DatabaseConstants.accountCrypto),
-          );
-          if (!check.isSuccess) return check;
-          _usedLocks[lock] = true;
-          final position = (await dao.positions())[lock.symbol];
-          await dao.addToBalance(
-            DatabaseConstants.accountCrypto,
-            -order.totalMinor,
-          );
-          await dao.setAvailable(lock.symbol, row.availableUnits - order.units);
-          await dao.savePosition(
-            lock.symbol,
-            (position?.units ?? 0) + order.units,
-            (position?.costMinor ?? 0) + order.totalMinor,
-          );
-          await dao.record(
-            kind: 'buy',
-            ref: lock.symbol,
-            units: order.units,
-            priceMinor: order.executionPriceMinor,
-            feesMinor: order.feesMinor,
-            totalMinor: order.totalMinor,
-            at: _ms,
-          );
-          return check;
-        });
+  Future<CryptoResult> _buyWithOrder(QuoteLock lock, CryptoOrder order) async {
+    if (_clockRollback || now().isBefore(lock.createdAt)) {
+      return const CryptoResult.failed(CryptoFailure.clockRollback);
+    }
+    final result = await _repository.transaction((dao) async {
+      final row = await dao.marketRow(lock.symbol);
+      final check = _validator.buy(
+        expired: _usedLocks[lock] == true || lock.isExpired(now()),
+        units: order.units,
+        availableUnits: row.availableUnits,
+        totalMinor: order.totalMinor,
+        balanceMinor: await dao.balance(DatabaseConstants.accountCrypto),
+      );
+      if (!check.isSuccess) return check;
+      _usedLocks[lock] = true;
+      final position = (await dao.positions())[lock.symbol];
+      await dao.addToBalance(
+        DatabaseConstants.accountCrypto,
+        -order.totalMinor,
+      );
+      await dao.setAvailable(lock.symbol, row.availableUnits - order.units);
+      await dao.savePosition(
+        lock.symbol,
+        (position?.units ?? 0) + order.units,
+        (position?.costMinor ?? 0) + order.totalMinor,
+      );
+      await dao.record(
+        kind: 'buy',
+        ref: lock.symbol,
+        units: order.units,
+        priceMinor: order.executionPriceMinor,
+        feesMinor: order.feesMinor,
+        totalMinor: order.totalMinor,
+        at: _ms,
+      );
+      return check;
+    });
+    if (result.isSuccess) AccountBalanceEvents.notify();
+    return result;
+  }
 
   @override
-  Future<CryptoResult> sell(QuoteLock lock, int units) =>
-      _clockRollback || now().isBefore(lock.createdAt)
-      ? Future.value(const CryptoResult.failed(CryptoFailure.clockRollback))
-      : _repository.transaction((dao) async {
-          final order = previewSell(lock, units);
-          final position = (await dao.positions())[lock.symbol];
-          final check = _validator.sell(
-            expired: _usedLocks[lock] == true || lock.isExpired(now()),
-            units: units,
-            heldUnits: position?.units ?? 0,
-            netMinor: order.totalMinor,
-          );
-          if (!check.isSuccess) return check;
-          _usedLocks[lock] = true;
-          final row = await dao.marketRow(lock.symbol);
-          await dao.addToBalance(
-            DatabaseConstants.accountCrypto,
-            order.totalMinor,
-          );
-          await dao.setAvailable(lock.symbol, row.availableUnits + units);
-          await dao.savePosition(
-            lock.symbol,
-            position!.units - units,
-            _calc.remainingCost(position.costMinor, position.units, units),
-          );
-          await dao.record(
-            kind: 'sell',
-            ref: lock.symbol,
-            units: units,
-            priceMinor: order.executionPriceMinor,
-            feesMinor: order.feesMinor,
-            totalMinor: order.totalMinor,
-            at: _ms,
-          );
-          return check;
-        });
+  Future<CryptoResult> sell(QuoteLock lock, int units) async {
+    if (_clockRollback || now().isBefore(lock.createdAt)) {
+      return const CryptoResult.failed(CryptoFailure.clockRollback);
+    }
+    final result = await _repository.transaction((dao) async {
+      final order = previewSell(lock, units);
+      final position = (await dao.positions())[lock.symbol];
+      final check = _validator.sell(
+        expired: _usedLocks[lock] == true || lock.isExpired(now()),
+        units: units,
+        heldUnits: position?.units ?? 0,
+        netMinor: order.totalMinor,
+      );
+      if (!check.isSuccess) return check;
+      _usedLocks[lock] = true;
+      final row = await dao.marketRow(lock.symbol);
+      await dao.addToBalance(DatabaseConstants.accountCrypto, order.totalMinor);
+      await dao.setAvailable(lock.symbol, row.availableUnits + units);
+      await dao.savePosition(
+        lock.symbol,
+        position!.units - units,
+        _calc.remainingCost(position.costMinor, position.units, units),
+      );
+      await dao.record(
+        kind: 'sell',
+        ref: lock.symbol,
+        units: units,
+        priceMinor: order.executionPriceMinor,
+        feesMinor: order.feesMinor,
+        totalMinor: order.totalMinor,
+        at: _ms,
+      );
+      return check;
+    });
+    if (result.isSuccess) AccountBalanceEvents.notify();
+    return result;
+  }
 
   @override
   Future<CryptoResult> buyCollectible(String id) async {

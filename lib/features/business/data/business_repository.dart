@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/account_dao.dart';
 import '../../../core/database/database_constants.dart';
+import '../../../core/engine/account_balance_events.dart';
 import '../rules/business_config.dart';
 import '../rules/business_rules.dart';
 import 'models/business_models.dart';
@@ -116,7 +117,7 @@ class BusinessRepository implements BusinessStore {
   @override
   Future<SlotPurchaseResult> buySlot() async {
     final db = await _database();
-    return db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final state = await txn.query('business_state', where: 'id = 1');
       final owned = state.single['slots_owned']! as int;
       final account = await txn.query(
@@ -146,6 +147,8 @@ class BusinessRepository implements BusinessStore {
       });
       return SlotPurchaseResult.success;
     });
+    if (result == SlotPurchaseResult.success) AccountBalanceEvents.notify();
+    return result;
   }
 
   /// Atomique et journalisé dans `bank_transfers`, comme les autres modules.

@@ -128,6 +128,13 @@ class TradingDao implements TradingApi {
     final subtotal = fill?.grossMinor ?? reference! * r.quantity;
     final fees = fill?.feesMinor ?? OrderRules.fees(subtotal, config);
     final total = buy ? subtotal + fees : (subtotal - fees).clamp(0, subtotal);
+    final cappedProfitLossMinor = buy
+        ? 0
+        : session.cappedProfitLossMinor(
+            ticker: r.ticker,
+            quantity: r.quantity,
+            netProceedsMinor: total,
+          );
     return OrderPreview(
       subtotalMinor: subtotal,
       feesMinor: fees,
@@ -135,6 +142,7 @@ class TradingDao implements TradingApi {
       reservedCashMinor: buy && r.type == OrderType.limit ? total : 0,
       reservedShares: !buy && r.type != OrderType.market ? r.quantity : 0,
       totalMinor: total,
+      cappedProfitLossMinor: cappedProfitLossMinor,
       error: error,
     );
   });

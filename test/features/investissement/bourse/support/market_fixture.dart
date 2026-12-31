@@ -10,6 +10,7 @@ import 'package:solaris/core/database/migrations/database_migration_v4.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
+import 'package:solaris/core/database/migrations/database_migration_v16.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/data/stocks_dao.dart';
@@ -59,6 +60,9 @@ Future<Database> openMarket({
     ...DatabaseMigrationV13.statements,
     ...DatabaseMigrationV14.statements,
     ...DatabaseMigrationV15.statements,
+    DatabaseMigrationV16.statements[0],
+    DatabaseMigrationV16.statements[1],
+    DatabaseMigrationV16.statements[5],
   ]) {
     await db.execute(statement);
   }

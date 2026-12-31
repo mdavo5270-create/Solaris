@@ -6,6 +6,7 @@ import 'package:solaris/features/investissement/bourse/catalog/stock_definition.
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
 import 'package:solaris/features/investissement/bourse/contracts/trading_api.dart';
 import 'package:solaris/features/investissement/bourse/data/stocks_dao.dart';
+import 'package:solaris/features/investissement/bourse/data/market_session.dart';
 import 'package:solaris/features/investissement/bourse/data/trading_dao.dart';
 import 'package:solaris/features/investissement/bourse/rules/execution/fill_calculator.dart';
 import 'package:solaris/features/investissement/bourse/rules/orders/order_rules.dart';
@@ -29,14 +30,18 @@ void main() {
   late TradingDao trading;
   late StocksDao dao;
 
-  Future<void> open({int stocksCash = cash, String? path}) async {
+  Future<void> open({
+    int stocksCash = cash,
+    String? path,
+    String cardId = 'black',
+  }) async {
     db = await openMarket(
       catalog: catalog,
       config: config,
       currentTick: 100,
       lastTickAt: start,
       stocksCashMinor: stocksCash,
-      cardId: 'black',
+      cardId: cardId,
       path: path ?? inMemoryDatabasePath,
     );
     trading = TradingDao(
@@ -134,6 +139,83 @@ void main() {
       OrderResult.insufficientShares,
     );
     expect(await held('COLV'), 10);
+    await db.close();
+  });
+
+  test(
+    'un titre scellé refuse les ventes et annule les ordres ouverts',
+    () async {
+      await open();
+      final atMs = start.millisecondsSinceEpoch;
+      await db.insert('holding_sealed_positions', {
+        'ticker': 'COLV',
+        'sealed_at_ms': atMs,
+      });
+      await db.insert('stock_orders', {
+        'ticker': 'COLV',
+        'side': 'sell',
+        'order_type': 'stop_loss',
+        'tif': 'GTC',
+        'status': 'pending',
+        'qty_total': 1,
+        'qty_filled': 0,
+        'limit_price_minor': null,
+        'stop_price_minor': 1,
+        'reserved_cash_minor': 0,
+        'reserved_shares': 1,
+        'filled_gross_minor': 0,
+        'filled_fees_minor': 0,
+        'created_tick': 100,
+        'expires_tick': null,
+        'updated_at_ms': atMs,
+        'fail_reason': null,
+      });
+
+      await db.transaction((txn) async {
+        final session = await MarketSession.load(
+          txn,
+          catalog: catalog,
+          config: config,
+        );
+        final order = session.orders.single;
+
+        expect(
+          session.sell('COLV', 1, atMs, order: order),
+          OrderResult.insufficientShares,
+        );
+        session.match(order, atMs);
+
+        expect(order.status, OrderStatus.cancelled);
+        expect(order.reservedShares, 0);
+        expect(order.failReason, 'sealed_by_holding');
+      });
+      await db.close();
+    },
+  );
+
+  test('la vente avertit et journalise le bénéfice perdu au plafond', () async {
+    await open(stocksCash: 9999999, cardId: 'base');
+    await db.update(
+      'stock_positions',
+      {'average_cost_minor': 1},
+      where: 'ticker = ?',
+      whereArgs: ['COLV'],
+    );
+    final sale = request(OrderType.market, quantity: 1);
+    final preview = await trading.preview(sale);
+    expect(preview.cappedProfitLossMinor, greaterThan(0));
+    final before = await balance();
+
+    expect(await trading.placeOrder(sale), OrderResult.filled);
+
+    final ledger = (await db.query(
+      'stock_ledger',
+      where: "ticker = ? AND side = 'sell'",
+      whereArgs: ['COLV'],
+    )).single;
+    expect(ledger['capped_minor'], preview.cappedProfitLossMinor);
+    expect(ledger['credited_minor'], (await balance()) - before);
+    expect(await balance(), 10000001);
     await db.close();
   });
 

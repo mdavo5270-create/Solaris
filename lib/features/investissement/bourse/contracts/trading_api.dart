@@ -33,6 +33,7 @@ class OrderPreview {
     this.reservedCashMinor = 0,
     this.reservedShares = 0,
     this.totalMinor = 0,
+    this.cappedProfitLossMinor = 0,
     this.error,
   });
 
@@ -46,6 +47,7 @@ class OrderPreview {
 
   /// Achat : montant débité ou bloqué. Vente : net estimé.
   final int totalMinor;
+  final int cappedProfitLossMinor;
   final OrderResult? error;
 }
 

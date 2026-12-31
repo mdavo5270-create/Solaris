@@ -62,6 +62,7 @@ class ImmoSnapshot {
     this.equippedBadgesByCard = const {},
     this.equippedBadgeSlotsByCard = const {},
     this.retainedUpgrades = const {},
+    this.rentCapLostMinor = 0,
   });
 
   final int balanceMinor;
@@ -79,6 +80,7 @@ class ImmoSnapshot {
   final Map<String, Set<String>> equippedBadgesByCard;
   final Map<String, Map<String, int>> equippedBadgeSlotsByCard;
   final Map<String, Set<UpgradeType>> retainedUpgrades;
+  final int rentCapLostMinor;
 
   ImmoCard get selectedCard => ImmoCard.byId(selectedCardId);
   int get level => immoLevel(badges);

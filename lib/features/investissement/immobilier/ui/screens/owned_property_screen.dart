@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/format/money_format.dart';
+import '../../../../wallet/rules/wallet_card_rules.dart';
 import '../../application/immobilier_controller.dart';
 import '../../contracts/immo_models.dart';
 import '../../rules/upgrade_rules.dart';
@@ -29,6 +30,20 @@ class OwnedPropertyScreen extends StatelessWidget {
     final effectiveFeeBps = effectiveSaleFeeBps(
       feeDiscountBps: snapshot.saleFeeDiscountBps,
     );
+    final basisMinor =
+        BigInt.from(item.purchasePriceMinor) +
+        BigInt.from(item.upgradeSpendMinor);
+    final netProceedsBig = BigInt.from(netProceeds);
+    final profitMinor = netProceedsBig > basisMinor
+        ? (netProceedsBig - basisMinor).toInt()
+        : 0;
+    final creditedProfitMinor = allowedEarningsMinor(
+      balanceMinor: snapshot.balanceMinor,
+      earningsMinor: profitMinor,
+      capMinor: snapshot.earningsCapMinor,
+    );
+    final cappedProfitMinor = profitMinor - creditedProfitMinor;
+    final actualCreditMinor = netProceeds - profitMinor + creditedProfitMinor;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -38,7 +53,8 @@ class OwnedPropertyScreen extends StatelessWidget {
           'Valeur : ${formatLira(item.valueMinor)}\n'
           'Frais de vente (${_percent(effectiveFeeBps)}) : '
           '${formatLira(saleFee)}\n'
-          'Montant net crédité : ${formatLira(netProceeds)}',
+          '${cappedProfitMinor > 0 ? 'Plafond atteint : ${formatLira(cappedProfitMinor)} de bénéfice ne seront pas crédités.\n' : ''}'
+          'Montant réellement crédité : ${formatLira(actualCreditMinor)}',
         ),
         actions: [
           TextButton(

@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/account_dao.dart';
 import '../../../../core/database/database_constants.dart';
+import '../../../../core/engine/account_balance_events.dart';
 import '../catalog/property_definition.dart';
 import '../contracts/immo_models.dart';
 import '../contracts/immo_repository.dart';
@@ -215,8 +216,17 @@ class ImmoDao implements ImmoRepository {
         : BigInt.zero;
     final principalMinor = (netProceeds - profitMinor).toInt();
     final creditedProfitMinor = await _creditEarnings(txn, profitMinor.toInt());
-    await _credit(txn, principalMinor + creditedProfitMinor);
-    await _journal(txn, propertyId, 'sell', proceeds, now);
+    final actualCreditMinor = principalMinor + creditedProfitMinor;
+    await _credit(txn, actualCreditMinor);
+    await _journal(
+      txn,
+      propertyId,
+      'sell',
+      proceeds,
+      now,
+      creditedMinor: actualCreditMinor,
+      cappedMinor: profitMinor.toInt() - creditedProfitMinor,
+    );
     return ImmoResult.done;
   });
 
@@ -301,10 +311,16 @@ class ImmoDao implements ImmoRepository {
     Future<T> Function(Transaction txn, int nowMs) action,
   ) async {
     final db = await _databaseProvider();
-    return db.transaction((txn) async {
+    var balanceChanged = false;
+    final result = await db.transaction((txn) async {
+      final before = await _immoBalance(txn);
       final now = await _settleRent(txn);
-      return action(txn, now);
+      final result = await action(txn, now);
+      balanceChanged = before != await _immoBalance(txn);
+      return result;
     });
+    if (balanceChanged) AccountBalanceEvents.notify();
+    return result;
   }
 
   /// Verse les loyers échus et renvoie l’heure à utiliser. Si l’horloge a
@@ -333,15 +349,14 @@ class ImmoDao implements ImmoRepository {
       final rent = monthlyRentMinor(item.valueMinor, bonusBps: bonus);
       final amount = rent * accrual.periods;
       final credited = await _creditEarnings(txn, amount);
-      if (credited > 0) {
-        await txn.insert('rent_ledger', {
-          'property_id': id,
-          'periods': accrual.periods,
-          'rent_per_period_minor': rent,
-          'amount_minor': credited,
-          'paid_at': now,
-        });
-      }
+      await txn.insert('rent_ledger', {
+        'property_id': id,
+        'periods': accrual.periods,
+        'rent_per_period_minor': rent,
+        'amount_minor': credited,
+        'capped_minor': amount - credited,
+        'paid_at': now,
+      });
       await txn.update(
         'owned_properties',
         {'rent_anchor_at': accrual.anchorMs},
@@ -403,6 +418,17 @@ class ImmoDao implements ImmoRepository {
     return credited;
   }
 
+  Future<int> _immoBalance(Transaction txn) async {
+    final rows = await txn.query(
+      'bank_accounts',
+      columns: const ['balance_minor'],
+      where: 'id = ?',
+      whereArgs: [_immo],
+    );
+    if (rows.isEmpty) throw StateError('Compte immobilier introuvable');
+    return rows.single['balance_minor']! as int;
+  }
+
   Future<void> _journal(
     Transaction txn,
     String propertyId,
@@ -410,11 +436,15 @@ class ImmoDao implements ImmoRepository {
     int amount,
     int now, {
     String? upgradeId,
+    int? creditedMinor,
+    int cappedMinor = 0,
   }) => txn.insert('property_ledger', {
     'property_id': propertyId,
     'kind': kind,
     'upgrade_id': upgradeId,
     'amount_minor': amount,
+    'credited_minor': creditedMinor,
+    'capped_minor': cappedMinor,
     'created_at': now,
   });
 
@@ -514,6 +544,11 @@ class ImmoDao implements ImmoRepository {
     final checking = await account(DatabaseConstants.accountChecking);
     final game = (await txn.query('game_profile', where: 'id = 1')).single;
     final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    final rentCapLostMinor = Sqflite.firstIntValue(
+      await txn.rawQuery(
+        'SELECT COALESCE(SUM(capped_minor), 0) FROM rent_ledger',
+      ),
+    )!;
     final upgradeRows = await txn.query('property_upgrades');
     final upgradesByProperty = <String, Set<UpgradeType>>{};
     for (final row in upgradeRows) {
@@ -557,6 +592,7 @@ class ImmoDao implements ImmoRepository {
       equippedBadgesByCard: equippedByCard,
       equippedBadgeSlotsByCard: equippedSlotsByCard,
       retainedUpgrades: upgradesByProperty,
+      rentCapLostMinor: rentCapLostMinor,
       cardNumbers: {
         for (final row in await txn.query('immo_cards'))
           row['card_id']! as String: row['card_number']! as String,

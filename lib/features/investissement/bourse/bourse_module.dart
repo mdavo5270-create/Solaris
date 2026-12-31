@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/engine/account_balance_events.dart';
 import '../../../core/engine/game_ticker.dart';
 import '../../wallet/state/wallet_controller.dart';
+import '../../profil/data/profil_repository.dart';
 import 'rules/pricing/stock_market_config.dart';
 import 'application/stocks_module_loader.dart';
 import 'application/stocks_providers.dart';
@@ -66,7 +67,13 @@ class _BourseModuleState extends State<BourseModule> {
         setState(() => _loadingMessage = 'Initialisation du marché...');
       }
       providers = widget.providers ?? await StocksModuleLoader().load();
-      walletController = widget.walletController ?? WalletController();
+      final profilRepository = ProfilRepository();
+      walletController =
+          widget.walletController ??
+          WalletController(
+            totalFortuneProvider: () async =>
+                (await profilRepository.read()).totalFortuneMinor,
+          );
       final stale = providers.isCatchingUp;
       if (!walletController.initialized) {
         await walletController.initialize(

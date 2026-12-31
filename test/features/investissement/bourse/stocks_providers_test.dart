@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solaris/core/engine/account_balance_events.dart';
 import 'package:solaris/features/investissement/bourse/application/stocks_providers.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/bourse/contracts/stocks_api.dart';
@@ -50,6 +51,28 @@ void main() {
     api.ticksToAdvance = 1;
     await providers.advanceMarket();
     expect(api.quoteReads, 2);
+  });
+
+  test('catch-up refreshes account data even when no tick advanced', () async {
+    final api = _CountingStocksApi();
+    final providers = StocksProviders(api);
+    addTearDown(providers.dispose);
+
+    await providers.refresh();
+    expect(api.quoteReads, 1);
+    await providers.catchUp();
+
+    expect(api.quoteReads, 2);
+  });
+
+  test('successful transfers publish account balance changes', () async {
+    final api = _CountingStocksApi();
+    final providers = StocksProviders(api);
+    addTearDown(providers.dispose);
+    final event = AccountBalanceEvents.stream.first;
+
+    expect(await providers.deposit(100), isTrue);
+    await expectLater(event, completes);
   });
 }
 

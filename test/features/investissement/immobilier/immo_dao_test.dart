@@ -12,6 +12,7 @@ import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
+import 'package:solaris/core/database/migrations/database_migration_v16.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
@@ -47,6 +48,7 @@ void main() {
     DatabaseMigrationV13.statements,
     DatabaseMigrationV14.statements,
     DatabaseMigrationV15.statements,
+    DatabaseMigrationV16.statements,
   ];
   late Database database;
   late ImmoDao dao;
@@ -444,11 +446,15 @@ void main() {
       expect(await balance(), 10000000);
       final rent = (await database.query('rent_ledger')).single;
       expect(rent['amount_minor'], 1);
+      expect(rent['capped_minor'], 24999);
 
       advance(1);
       await dao.load();
       expect(await balance(), 10000000);
-      expect(await database.query('rent_ledger'), hasLength(1));
+      final rentRows = await database.query('rent_ledger');
+      expect(rentRows, hasLength(2));
+      expect(rentRows.last['amount_minor'], 0);
+      expect(rentRows.last['capped_minor'], 25000);
     },
   );
 

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../app_database.dart';
+import '../../engine/account_balance_events.dart';
 
 class AccountDao {
   AccountDao({Future<Database> Function()? databaseProvider})
@@ -60,7 +61,7 @@ class AccountDao {
     }
 
     final db = await _db;
-    return db.transaction((txn) async {
+    final transferred = await db.transaction((txn) async {
       final rows = await txn.query(
         'bank_accounts',
         columns: const ['id', 'balance_minor'],
@@ -101,6 +102,8 @@ class AccountDao {
       });
       return true;
     });
+    if (transferred) AccountBalanceEvents.notify();
+    return transferred;
   }
 
   Future<Map<String, Object?>> getProfile() async {

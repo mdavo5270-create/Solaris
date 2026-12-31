@@ -300,6 +300,16 @@ class _AdvancedOrderFormState extends State<AdvancedOrderForm> {
                   preview.totalMinor,
                   strong: true,
                 ),
+                if (preview.cappedProfitLossMinor > 0)
+                  Text(
+                    'Plafond de carte : '
+                    '${formatLira(preview.cappedProfitLossMinor)} '
+                    'de bénéfice ne seront pas crédités.',
+                    style: const TextStyle(
+                      color: MarketColors.down,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 if (error != null &&
                     (_type == OrderType.market || _price.text.isNotEmpty))
                   Text(

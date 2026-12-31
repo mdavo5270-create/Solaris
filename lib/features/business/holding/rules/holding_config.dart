@@ -4,7 +4,6 @@ abstract final class HoldingConfig {
   static const budgetMarginBps = 1000;
   static const businessCashRequiredMinor = 5_000_000_000 * 100;
   static const renameFeeMinor = 10_000_000 * 100;
-  static const closureRefundBps = 3000;
   static const maxHoldings = 1;
   static const dividendPaymentTicks = 180;
   static const marketTickSeconds = 50;

@@ -8,10 +8,14 @@ class WalletController extends ChangeNotifier {
   static const playerName = 'Joueur';
   static const accountNumber = '';
 
-  WalletController({AccountDao? accounts})
-    : _accounts = accounts ?? AccountDao();
+  WalletController({
+    AccountDao? accounts,
+    Future<BigInt> Function()? totalFortuneProvider,
+  }) : _accounts = accounts ?? AccountDao(),
+       _totalFortuneProvider = totalFortuneProvider;
 
   final AccountDao _accounts;
+  final Future<BigInt> Function()? _totalFortuneProvider;
   String _activeCardId = 'base';
   Set<String> _unlockedCardIds = {'base'};
   String _currentPlayerName = playerName;
@@ -36,6 +40,7 @@ class WalletController extends ChangeNotifier {
   /// recalculera ensuite.
   Future<void> initialize({
     BigInt? portfolioMarketValueMinor,
+    BigInt? totalFortuneMinor,
     bool persistCardState = true,
   }) async {
     if (_initialized) return;
@@ -56,18 +61,27 @@ class WalletController extends ChangeNotifier {
         ? WalletController.playerName
         : playerName.trim();
     _stocksAccountNumber = stocksAccount['account_number'] as String? ?? '';
+    final checkingMinor =
+        (checkingAccount['balance_minor'] as num?)?.toInt() ?? 0;
+    final stocksMinor = (stocksAccount['balance_minor'] as num?)?.toInt() ?? 0;
+    final completeFortune = persistCardState
+        ? totalFortuneMinor ?? await _totalFortuneProvider?.call()
+        : null;
     _fortuneMinor =
-        BigInt.from((checkingAccount['balance_minor'] as num?)?.toInt() ?? 0) +
-        BigInt.from((stocksAccount['balance_minor'] as num?)?.toInt() ?? 0) +
-        (portfolioMarketValueMinor ?? BigInt.zero);
+        completeFortune ??
+        BigInt.from(checkingMinor) +
+            BigInt.from(stocksMinor) +
+            (portfolioMarketValueMinor ?? BigInt.zero);
 
     final storedUnlocks = (profile['unlocked_card_ids'] as String? ?? 'base')
         .split(',')
         .where((id) => id.isNotEmpty)
         .toSet();
-    final eligibleUnlocks = persistCardState
-        ? _eligibleCards(_fortuneMinor)
-        : {'base', ...storedUnlocks};
+    final eligibleUnlocks = _orderedCardIds({
+      'base',
+      ...storedUnlocks,
+      if (persistCardState) ..._eligibleCards(_fortuneMinor),
+    });
     final savedActiveCardId = profile['active_card_id'] as String? ?? 'base';
     _unlockedCardIds = eligibleUnlocks;
     _activeCardId = eligibleUnlocks.contains(savedActiveCardId)
@@ -89,6 +103,7 @@ class WalletController extends ChangeNotifier {
     required int checkingCashMinor,
     required int stocksCashMinor,
     required BigInt portfolioMarketValueMinor,
+    BigInt? totalFortuneMinor,
   }) async {
     if (!_initialized) {
       throw StateError(
@@ -96,10 +111,15 @@ class WalletController extends ChangeNotifier {
       );
     }
     _fortuneMinor =
+        totalFortuneMinor ??
+        await _totalFortuneProvider?.call() ??
         BigInt.from(checkingCashMinor) +
-        BigInt.from(stocksCashMinor) +
-        portfolioMarketValueMinor;
-    final eligibleUnlocks = _eligibleCards(_fortuneMinor);
+            BigInt.from(stocksCashMinor) +
+            portfolioMarketValueMinor;
+    final eligibleUnlocks = _orderedCardIds({
+      ..._unlockedCardIds,
+      ..._eligibleCards(_fortuneMinor),
+    });
     final activeCardId = eligibleUnlocks.contains(_activeCardId)
         ? _activeCardId
         : 'base';
@@ -134,5 +154,11 @@ class WalletController extends ChangeNotifier {
   Set<String> _eligibleCards(BigInt fortuneMinor) => {
     for (final card in PrestigeCard.cards)
       if (fortuneMinor >= BigInt.from(card.unlockThresholdMinor)) card.id,
+  };
+
+  Set<String> _orderedCardIds(Set<String> ids) => {
+    for (final card in PrestigeCard.cards)
+      if (ids.contains(card.id)) card.id,
+    ...ids.where((id) => !PrestigeCard.cards.any((card) => card.id == id)),
   };
 }

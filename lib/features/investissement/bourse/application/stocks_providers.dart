@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/engine/account_balance_events.dart';
 import '../../../../core/engine/market_update_events.dart';
+import '../catalog/stock_definition.dart';
 import '../contracts/stocks_api.dart';
 import '../contracts/trading_api.dart';
 
@@ -49,7 +51,12 @@ class StocksProviders extends ChangeNotifier {
 
   Future<void> _runCatchUp() async {
     _setCatchingUp(true);
-    await advanceMarket();
+    final advancedTicks = await api.advanceMarket();
+    if (advancedTicks > 0) {
+      _marketRevision += advancedTicks;
+      AccountBalanceEvents.notify();
+    }
+    await refresh(publishMarketUpdate: false);
     _setCatchingUp(false);
   }
 
@@ -105,26 +112,67 @@ class StocksProviders extends ChangeNotifier {
 
   Future<bool> deposit(int amountMinor) async {
     final success = await api.depositToStocks(amountMinor);
-    if (success) await refresh();
+    if (success) {
+      await refresh();
+      AccountBalanceEvents.notify();
+    }
     return success;
   }
 
   Future<bool> withdraw(int amountMinor) async {
     final success = await api.withdrawFromStocks(amountMinor);
-    if (success) await refresh();
+    if (success) {
+      await refresh();
+      AccountBalanceEvents.notify();
+    }
     return success;
   }
 
   Future<OrderResult> placeOrder(OrderRequest request) async {
     final result = await trading!.placeOrder(request);
     await refresh();
+    if (result == OrderResult.placed || result == OrderResult.filled) {
+      AccountBalanceEvents.notify();
+    }
     return result;
   }
 
   Future<bool> cancelOrder(int id) async {
     final cancelled = await trading!.cancelOrder(id);
     await refresh();
+    if (cancelled) AccountBalanceEvents.notify();
     return cancelled;
+  }
+
+  Future<OrderResult> buy(StockDefinition stock, int quantity) async {
+    final result = await api.buy(stock, quantity);
+    await refresh();
+    if (result == OrderResult.filled) AccountBalanceEvents.notify();
+    return result;
+  }
+
+  Future<OrderResult> buyForAmount(
+    StockDefinition stock,
+    int amountMinor,
+  ) async {
+    final result = await api.buyForAmount(stock, amountMinor);
+    await refresh();
+    if (result == OrderResult.filled) AccountBalanceEvents.notify();
+    return result;
+  }
+
+  Future<OrderResult> sell(StockDefinition stock, int quantity) async {
+    final result = await api.sell(stock, quantity);
+    await refresh();
+    if (result == OrderResult.filled) AccountBalanceEvents.notify();
+    return result;
+  }
+
+  Future<OrderResult> sellAll(StockDefinition stock) async {
+    final result = await api.sellAll(stock);
+    await refresh();
+    if (result == OrderResult.filled) AccountBalanceEvents.notify();
+    return result;
   }
 
   Future<void> advanceMarket() async {
@@ -132,6 +180,7 @@ class StocksProviders extends ChangeNotifier {
     if (advancedTicks > 0) {
       _marketRevision += advancedTicks;
       await refresh();
+      AccountBalanceEvents.notify();
     }
   }
 }

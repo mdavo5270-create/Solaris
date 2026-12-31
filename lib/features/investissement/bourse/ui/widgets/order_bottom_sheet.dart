@@ -51,19 +51,15 @@ class _OrderBottomSheetState extends State<OrderBottomSheet> {
     if (widget.side == OrderSide.buy) {
       if (_byAmount) {
         if (amountMinor == null || amountMinor <= 0) return;
-        result = await widget.providers.api.buyForAmount(
-          widget.stock,
-          amountMinor,
-        );
+        result = await widget.providers.buyForAmount(widget.stock, amountMinor);
       } else {
         if (quantity == null) return;
-        result = await widget.providers.api.buy(widget.stock, quantity);
+        result = await widget.providers.buy(widget.stock, quantity);
       }
     } else {
       if (quantity == null) return;
-      result = await widget.providers.api.sell(widget.stock, quantity);
+      result = await widget.providers.sell(widget.stock, quantity);
     }
-    await widget.providers.refresh();
     if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(

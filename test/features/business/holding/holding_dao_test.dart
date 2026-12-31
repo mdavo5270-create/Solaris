@@ -4,11 +4,19 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
+import 'package:solaris/core/database/migrations/database_migration_v4.dart';
+import 'package:solaris/core/database/migrations/database_migration_v5.dart';
+import 'package:solaris/core/database/migrations/database_migration_v6.dart';
+import 'package:solaris/core/database/migrations/database_migration_v7.dart';
+import 'package:solaris/core/database/migrations/database_migration_v8.dart';
+import 'package:solaris/core/database/migrations/database_migration_v9.dart';
+import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
+import 'package:solaris/core/database/migrations/database_migration_v16.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
@@ -49,11 +57,19 @@ void main() {
       DatabaseMigrationV1.statements,
       DatabaseMigrationV2.statements,
       DatabaseMigrationV3.statements,
+      DatabaseMigrationV4.statements,
+      DatabaseMigrationV5.statements,
+      DatabaseMigrationV6.statements,
+      DatabaseMigrationV7.statements,
+      DatabaseMigrationV8.statements,
+      DatabaseMigrationV9.statements,
+      DatabaseMigrationV10.statements,
       DatabaseMigrationV11.statements,
       DatabaseMigrationV12.statements,
       DatabaseMigrationV13.statements,
       DatabaseMigrationV14.statements,
       DatabaseMigrationV15.statements,
+      DatabaseMigrationV16.statements,
     ]) {
       await run(db, migration);
     }
@@ -279,25 +295,26 @@ void main() {
       expect(snapshot.status, 'active');
       expect(snapshot.stageEndsAtMs, isNull);
 
-      final currentValue = snapshot.targets.fold(
-        BigInt.zero,
-        (total, target) =>
-            total +
-            BigInt.from(target.floatShares) *
-                BigInt.from(target.currentPriceMinor),
-      );
-      final expectedRefund = HoldingRules.closureRefundMinor(currentValue);
       final businessBefore = await _accountBalance(
         db,
         DatabaseConstants.accountBusiness,
       );
+      final stocksBefore = await _accountBalance(
+        db,
+        DatabaseConstants.accountStocks,
+      );
       final treasury = snapshot.cashMinor;
+      final unusedReserve = snapshot.reserveMinor;
       expect(await dao.close(), HoldingActionResult.success);
       final businessAfter = await _accountBalance(
         db,
         DatabaseConstants.accountBusiness,
       );
-      expect(businessAfter - businessBefore, treasury + expectedRefund.toInt());
+      expect(businessAfter - businessBefore, treasury);
+      expect(
+        await _accountBalance(db, DatabaseConstants.accountStocks),
+        stocksBefore + unusedReserve,
+      );
       expect(await db.query('holding_sealed_positions'), isEmpty);
       expect(
         await db.query(
@@ -363,12 +380,155 @@ void main() {
         [missing, DatabaseConstants.accountStocks],
       );
       expect(await dao.resume(), HoldingActionResult.success);
-      now += 18 * 60 * 1000;
       snapshot = await dao.read();
       expect(snapshot.status, 'en_cours');
       expect(snapshot.sealedTargetCount, 1);
+      expect(
+        (await db.query(
+          'holding_targets',
+          columns: const ['status'],
+          where: 'ticker = ?',
+          whereArgs: [firstTicker],
+        )).single['status'],
+        'scelle',
+      );
     },
   );
+
+  test('clôture palier 0 restitue la réserve au Compte Titres', () async {
+    final dao = await createDao();
+    expect(await dao.create('Test Holding'), HoldingActionResult.success);
+    final snapshot = await dao.read();
+    final stockBefore = await _accountBalance(
+      db,
+      DatabaseConstants.accountStocks,
+    );
+    final businessBefore = await _accountBalance(
+      db,
+      DatabaseConstants.accountBusiness,
+    );
+    final positionsBefore = await db.query(
+      'stock_positions',
+      orderBy: 'ticker',
+    );
+
+    expect(await dao.close(), HoldingActionResult.success);
+
+    expect(
+      await _accountBalance(db, DatabaseConstants.accountStocks),
+      stockBefore + snapshot.reserveMinor,
+    );
+    expect(
+      await _accountBalance(db, DatabaseConstants.accountBusiness),
+      businessBefore + snapshot.cashMinor,
+    );
+    expect(
+      await db.query('stock_positions', orderBy: 'ticker'),
+      positionsBefore,
+    );
+  });
+
+  test('création et clôture conservent exactement la valeur détenue', () async {
+    final dao = await createDao();
+    final before = await _accountsAndPositionsValue(db);
+
+    expect(await dao.create('Test Holding'), HoldingActionResult.success);
+    final snapshot = await dao.read();
+    final afterCreate =
+        await _accountsAndPositionsValue(db) +
+        BigInt.from(snapshot.cashMinor) +
+        BigInt.from(snapshot.reserveMinor);
+    expect(afterCreate, before);
+
+    expect(await dao.close(), HoldingActionResult.success);
+    expect(await _accountsAndPositionsValue(db), before);
+  });
+
+  test(
+    'clôture palier 1 restitue toujours la réserve au Compte Titres',
+    () async {
+      final dao = await createDao();
+      expect(await dao.create('Test Holding'), HoldingActionResult.success);
+      now += HoldingConfig.stageDurationMs(0);
+      final snapshot = await dao.read();
+      expect(snapshot.currentStage, 1);
+      expect(snapshot.reserveMinor, greaterThan(0));
+      final stockBefore = await _accountBalance(
+        db,
+        DatabaseConstants.accountStocks,
+      );
+
+      expect(await dao.close(), HoldingActionResult.success);
+
+      expect(
+        await _accountBalance(db, DatabaseConstants.accountStocks),
+        stockBefore + snapshot.reserveMinor,
+      );
+    },
+  );
+
+  test('scelle une cible détenue à 100 % et annule son stop ouvert', () async {
+    final firstTarget = HoldingRules.topTargets([
+      for (final stock in catalog)
+        HoldingCompanyShare(
+          ticker: stock.ticker,
+          totalShares: stock.totalShares,
+          floatShares: stock.floatShares,
+          currentPriceMinor: stock.initialPriceMinor,
+          ownedShares: HoldingRules.minRequiredShares(stock.floatShares),
+          dividendYieldBps: stock.dividendYieldBps,
+        ),
+    ]).first;
+    await db.update(
+      'stock_positions',
+      {'quantity': firstTarget.floatShares},
+      where: 'ticker = ?',
+      whereArgs: [firstTarget.ticker],
+    );
+    await db.update(
+      'market_state',
+      {'available_shares': 0},
+      where: 'ticker = ?',
+      whereArgs: [firstTarget.ticker],
+    );
+    await db.insert('stock_orders', {
+      'ticker': firstTarget.ticker,
+      'side': 'sell',
+      'order_type': 'stop_loss',
+      'tif': 'GTC',
+      'status': 'pending',
+      'qty_total': 1,
+      'qty_filled': 0,
+      'limit_price_minor': null,
+      'stop_price_minor': firstTarget.currentPriceMinor - 1,
+      'reserved_cash_minor': 0,
+      'reserved_shares': 1,
+      'filled_gross_minor': 0,
+      'filled_fees_minor': 0,
+      'created_tick': 0,
+      'expires_tick': null,
+      'updated_at_ms': now,
+      'fail_reason': null,
+    });
+    final dao = await createDao();
+    expect(await dao.create('Test Holding'), HoldingActionResult.success);
+    now += 18 * 60 * 1000;
+
+    final snapshot = await dao.read();
+    final order = (await db.query('stock_orders')).single;
+    final market = (await db.query(
+      'market_state',
+      columns: const ['available_shares'],
+      where: 'ticker = ?',
+      whereArgs: [firstTarget.ticker],
+    )).single;
+
+    expect(snapshot.sealedTargetCount, 1);
+    expect(order['status'], 'cancelled');
+    expect(order['fail_reason'], 'sealed_by_holding');
+    expect(order['reserved_shares'], 0);
+    expect(market['available_shares'], 0);
+  });
 
   test('pause et journalise proprement un cours Bourse absent', () async {
     final dao = await createDao();
@@ -569,4 +729,35 @@ Future<int> _accountBalance(Database db, String accountId) async {
     whereArgs: [accountId],
   );
   return rows.single['balance_minor']! as int;
+}
+
+Future<BigInt> _accountsAndPositionsValue(Database db) async {
+  final accounts = await db.query(
+    'bank_accounts',
+    columns: const ['balance_minor'],
+    where: 'id IN (?, ?)',
+    whereArgs: [
+      DatabaseConstants.accountStocks,
+      DatabaseConstants.accountBusiness,
+    ],
+  );
+  final positions = await db.query('stock_positions');
+  final prices = {
+    for (final row in await db.query(
+      'market_state',
+      columns: const ['ticker', 'price_minor'],
+    ))
+      row['ticker']! as String: row['price_minor']! as int,
+  };
+  return accounts.fold(
+        BigInt.zero,
+        (total, row) => total + BigInt.from(row['balance_minor']! as int),
+      ) +
+      positions.fold(
+        BigInt.zero,
+        (total, row) =>
+            total +
+            BigInt.from(row['quantity']! as int) *
+                BigInt.from(prices[row['ticker']! as String]!),
+      );
 }
