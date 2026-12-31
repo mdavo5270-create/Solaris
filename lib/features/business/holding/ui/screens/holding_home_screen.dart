@@ -13,11 +13,13 @@ class HoldingHomeScreen extends StatelessWidget {
     required this.controller,
     required this.onOpenStage,
     required this.onOpenInfos,
+    this.onBack,
   });
 
   final HoldingController controller;
   final ValueChanged<int> onOpenStage;
   final VoidCallback onOpenInfos;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -29,6 +31,7 @@ class HoldingHomeScreen extends StatelessWidget {
       return HoldingPage(
         title: data.name ?? 'Société holding',
         roundedHeader: true,
+        onBack: onBack,
         trailing: IconButton(
           tooltip: 'Informations',
           onPressed: onOpenInfos,

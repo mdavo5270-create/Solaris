@@ -23,6 +23,7 @@ class BusinessRepository implements BusinessStore {
   Future<BusinessSnapshot> read() async {
     final db = await _database();
     return db.transaction((txn) async {
+      await _reconcileHoldingCompany(txn);
       final accounts = {
         for (final row in await txn.query('bank_accounts'))
           row['id']! as String: row,
@@ -44,15 +45,72 @@ class BusinessRepository implements BusinessStore {
         slotsOwned: state.single['slots_owned']! as int,
         companies: [
           for (final row in companyRows)
-            BusinessCategory.values.firstWhere(
-              (category) => category.name == row['category'],
-              orElse: () => throw StateError(
-                'Catégorie Business inconnue : ${row['category']}',
+            BusinessCompany(
+              category: BusinessCategory.values.firstWhere(
+                (category) => category.name == row['category'],
+                orElse: () => throw StateError(
+                  'Catégorie Business inconnue : ${row['category']}',
+                ),
               ),
+              name: row['name']! as String,
             ),
         ],
       );
     });
+  }
+
+  Future<void> _reconcileHoldingCompany(Transaction txn) async {
+    final states = await txn.query(
+      'holding_state',
+      columns: const ['name', 'created_at_ms'],
+      where: "id = 1 AND status != 'cloturee'",
+    );
+    if (states.isEmpty) return;
+    final holdingRows = await txn.query(
+      'business_companies',
+      columns: const ['id'],
+      where: 'category = ?',
+      whereArgs: [BusinessCategory.holding.name],
+    );
+    if (holdingRows.isNotEmpty) return;
+
+    final state = states.single;
+    final createdAt = state['created_at_ms']! as int;
+    final id = await _availableHoldingCompanyId(txn, createdAt);
+    await txn.insert('business_companies', {
+      'id': id,
+      'category': BusinessCategory.holding.name,
+      'name': state['name']! as String,
+      'created_at_ms': createdAt,
+    });
+  }
+
+  Future<String> _availableHoldingCompanyId(
+    Transaction txn,
+    int createdAt,
+  ) async {
+    final standardIds = ['holding', 'holding-reconciled-$createdAt'];
+    for (final id in standardIds) {
+      final rows = await txn.query(
+        'business_companies',
+        columns: const ['id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (rows.isEmpty) return id;
+    }
+    var suffix = 1;
+    while (true) {
+      final id = 'holding-reconciled-$createdAt-$suffix';
+      final rows = await txn.query(
+        'business_companies',
+        columns: const ['id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (rows.isEmpty) return id;
+      suffix++;
+    }
   }
 
   @override

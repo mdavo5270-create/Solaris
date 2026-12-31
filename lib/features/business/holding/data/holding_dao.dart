@@ -71,6 +71,20 @@ class HoldingDao {
       final now = _now();
       final existing = await _businessDao.holdingState(txn);
       if (existing != null) return HoldingActionResult.alreadyExists;
+      final slotRows = await txn.query(
+        'business_state',
+        columns: const ['slots_owned'],
+        where: 'id = 1',
+      );
+      if (slotRows.isEmpty) throw StateError('Emplacements Business absents.');
+      final companyCountRows = await txn.rawQuery(
+        'SELECT COUNT(*) AS company_count FROM business_companies',
+      );
+      final companyCount = companyCountRows.single['company_count']! as int;
+      final slotsOwned = slotRows.single['slots_owned']! as int;
+      if (companyCount >= slotsOwned) {
+        return HoldingActionResult.noSlotAvailable;
+      }
       final companies = await _companies(txn);
       final targets = HoldingRules.topTargets(companies);
       if (targets.length != HoldingConfig.topCount) {
@@ -130,6 +144,12 @@ class HoldingDao {
         'acquisition_cost_minor': 0,
         'created_at_ms': now,
         'updated_at_ms': now,
+      });
+      await txn.insert('business_companies', {
+        'id': 'holding',
+        'category': 'holding',
+        'name': normalizedName,
+        'created_at_ms': now,
       });
       for (var index = 0; index < targets.length; index++) {
         final company = targets[index];
@@ -291,6 +311,12 @@ class HoldingDao {
         ),
         'updated_at_ms': now,
       }, where: 'id = 1');
+      await txn.update(
+        'business_companies',
+        {'name': normalized},
+        where: 'category = ?',
+        whereArgs: ['holding'],
+      );
       await _insertLedger(
         txn,
         type: 'rename_fee',
@@ -390,6 +416,11 @@ class HoldingDao {
         );
       }
       await txn.delete('holding_sealed_positions');
+      await txn.delete(
+        'business_companies',
+        where: 'category = ?',
+        whereArgs: ['holding'],
+      );
       await txn.update('holding_state', {
         'status': 'cloturee',
         'cash_minor': 0,

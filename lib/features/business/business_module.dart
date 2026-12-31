@@ -8,6 +8,7 @@ import '../../core/widgets/mobile_page_frame.dart';
 import 'construction/data/construction_repository.dart';
 import 'construction/ui/construction_module.dart';
 import 'data/business_repository.dart';
+import 'holding/ui/holding_module.dart';
 import 'ui/business_controller.dart';
 import 'ui/screens/business_found_screen.dart';
 import 'ui/screens/business_home_screen.dart';
@@ -115,6 +116,7 @@ class _BusinessModuleState extends State<BusinessModule> {
                 builder: (_) => BusinessHomeScreen(
                   controller: _controller,
                   onOpenConstruction: openConstruction,
+                  onOpenHolding: openHolding,
                   onOpenFounder: () => _navigator.currentState?.push(
                     MaterialPageRoute<void>(
                       builder: (_) => BusinessFoundScreen(
@@ -130,4 +132,16 @@ class _BusinessModuleState extends State<BusinessModule> {
       ),
     ),
   );
+
+  void openHolding() {
+    _navigator.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => HoldingModule(
+          openDirectlyIfCreated: true,
+          onChanged: _controller.refresh,
+          onExit: () => _navigator.currentState?.maybePop(),
+        ),
+      ),
+    );
+  }
 }

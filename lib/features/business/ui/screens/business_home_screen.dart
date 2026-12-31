@@ -12,11 +12,13 @@ class BusinessHomeScreen extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onOpenConstruction,
+    required this.onOpenHolding,
     required this.onOpenFounder,
   });
 
   final BusinessController controller;
   final VoidCallback onOpenConstruction;
+  final VoidCallback onOpenHolding;
   final VoidCallback onOpenFounder;
 
   @override
@@ -89,18 +91,26 @@ class BusinessHomeScreen extends StatelessWidget {
                   ] else ...[
                     for (final company in data.companies)
                       BusinessServiceTile(
-                        icon: Icons.apartment_rounded,
-                        title: company.label,
-                        subtitle: company == BusinessCategory.construction
-                            ? 'Ouvrir Construction'
-                            : 'Ouvrir l’entreprise',
-                        onTap: company == BusinessCategory.construction
-                            ? onOpenConstruction
-                            : () => ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Bientôt disponible'),
-                                ),
-                              ),
+                        icon: company.category == BusinessCategory.holding
+                            ? Icons.account_balance_rounded
+                            : Icons.apartment_rounded,
+                        iconColor: company.category == BusinessCategory.holding
+                            ? const Color(0xFF7B3F8C)
+                            : BusinessColors.gold,
+                        title: company.displayName,
+                        subtitle: switch (company.category) {
+                          BusinessCategory.holding => 'Ouvrir la Holding',
+                          BusinessCategory.construction =>
+                            'Ouvrir Construction',
+                          _ => 'Ouvrir l’entreprise',
+                        },
+                        onTap: switch (company.category) {
+                          BusinessCategory.holding => onOpenHolding,
+                          BusinessCategory.construction => onOpenConstruction,
+                          _ => () => ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Bientôt disponible')),
+                          ),
+                        },
                       ),
                     if (data.slotsFree > 0)
                       TextButton.icon(

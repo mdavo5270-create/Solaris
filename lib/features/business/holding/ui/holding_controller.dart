@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../../core/engine/account_balance_events.dart';
 import '../data/holding_models.dart';
 import '../data/holding_repository.dart';
 
 class HoldingController extends ChangeNotifier {
-  HoldingController({required this.repository}) {
+  HoldingController({required this.repository, this.onChanged}) {
     _refreshTimer = Timer.periodic(
       const Duration(seconds: 2),
       (_) => _refreshWhenProgressing(),
@@ -14,6 +15,7 @@ class HoldingController extends ChangeNotifier {
   }
 
   final HoldingStore repository;
+  final Future<void> Function()? onChanged;
   HoldingSnapshot? snapshot;
   Object? error;
   bool busy = false;
@@ -64,6 +66,10 @@ class HoldingController extends ChangeNotifier {
     try {
       final result = await action();
       await refresh();
+      if (result == HoldingActionResult.success) {
+        AccountBalanceEvents.publish();
+        await onChanged?.call();
+      }
       return result;
     } finally {
       busy = false;

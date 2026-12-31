@@ -4,6 +4,7 @@ import 'package:solaris/features/business/holding/data/holding_models.dart';
 import 'package:solaris/features/business/holding/data/holding_repository.dart';
 import 'package:solaris/features/business/holding/rules/holding_config.dart';
 import 'package:solaris/features/business/holding/ui/holding_controller.dart';
+import 'package:solaris/features/business/holding/ui/holding_module.dart';
 import 'package:solaris/features/business/holding/ui/screens/holding_home_screen.dart';
 import 'package:solaris/features/business/holding/ui/screens/holding_stage_screen.dart';
 
@@ -54,7 +55,50 @@ class _ProgressStore implements HoldingStore {
   Future<HoldingActionResult> close() async => HoldingActionResult.unavailable;
 }
 
+class _CreatedHoldingRepository extends HoldingRepository {
+  _CreatedHoldingRepository() : super(catalogProvider: () async => const []);
+
+  @override
+  Future<HoldingSnapshot> read() async => HoldingSnapshot(
+    topCompanies: const [],
+    targets: const [],
+    stockCashMinor: 0,
+    businessCashMinor: 0,
+    holdingExists: true,
+    name: 'Test Holding',
+    currentStage: 0,
+    status: 'en_pause',
+    stageStartedAtMs: 0,
+    stageEndsAtMs: HoldingConfig.stageDurationMs(0),
+    reserveMinor: 0,
+    cashMinor: 0,
+    realizedGainsMinor: 0,
+    realizedLossesMinor: 0,
+    feesMinor: 0,
+    dividendsTotalMinor: 0,
+    acquisitionCostMinor: 0,
+    nowMs: 0,
+  );
+}
+
 void main() {
+  testWidgets('ouvre directement la Holding créée depuis Business', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HoldingModule(
+          repository: _CreatedHoldingRepository(),
+          openDirectlyIfCreated: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Palier 0'), findsOneWidget);
+    expect(find.text('Créer une Holding'), findsNothing);
+  });
+
   testWidgets('paliers futurs verrouillés et progression active visible', (
     tester,
   ) async {

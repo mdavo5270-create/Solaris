@@ -121,4 +121,87 @@ void main() {
     expect(ledger.map((r) => r['amount_minor']), [100000, 130000]);
     await expectLater(db.delete('business_slot_ledger'), throwsA(anything));
   });
+
+  test(
+    'réconcilie une Holding active sans écraser une entreprise existante',
+    () async {
+      await db.insert('business_companies', {
+        'id': 'holding',
+        'category': 'restaurant',
+        'name': 'Restaurant existant',
+        'created_at_ms': 100,
+      });
+      await db.insert('holding_state', {
+        'id': 1,
+        'name': 'Solaris Capital',
+        'current_stage': 0,
+        'status': 'en_cours',
+        'stage_started_at_ms': 200,
+        'stage_ends_at_ms': 200 + 12 * 60 * 60 * 1000,
+        'pause_started_at_ms': null,
+        'reserved_budget_minor': 0,
+        'remaining_reserve_minor': 0,
+        'cash_minor': 0,
+        'realized_gains_minor': 0,
+        'realized_losses_minor': 0,
+        'fees_minor': 0,
+        'dividends_total_minor': 0,
+        'acquisition_cost_minor': 0,
+        'created_at_ms': 200,
+        'updated_at_ms': 200,
+      });
+
+      final snapshot = await repository.read();
+      final rows = await db.query(
+        'business_companies',
+        orderBy: 'created_at_ms, id',
+      );
+
+      expect(rows, hasLength(2));
+      expect(
+        rows.singleWhere((row) => row['category'] == 'restaurant')['name'],
+        'Restaurant existant',
+      );
+      final holding = snapshot.companies.singleWhere(
+        (company) => company.category.name == 'holding',
+      );
+      expect(holding.name, 'Solaris Capital');
+      expect(holding.displayName, 'Solaris Capital');
+      expect(snapshot.slotsUsed, 2);
+    },
+  );
+
+  test('réconcilie une Holding active sans collision de clé', () async {
+    await db.insert('holding_state', {
+      'id': 1,
+      'name': 'Solaris Capital',
+      'current_stage': 0,
+      'status': 'en_cours',
+      'stage_started_at_ms': 200,
+      'stage_ends_at_ms': 200 + 12 * 60 * 60 * 1000,
+      'pause_started_at_ms': null,
+      'reserved_budget_minor': 0,
+      'remaining_reserve_minor': 0,
+      'cash_minor': 0,
+      'realized_gains_minor': 0,
+      'realized_losses_minor': 0,
+      'fees_minor': 0,
+      'dividends_total_minor': 0,
+      'acquisition_cost_minor': 0,
+      'created_at_ms': 200,
+      'updated_at_ms': 200,
+    });
+
+    final snapshot = await repository.read();
+    final holdingRows = await db.query(
+      'business_companies',
+      where: 'category = ?',
+      whereArgs: ['holding'],
+    );
+
+    expect(holdingRows, hasLength(1));
+    expect(holdingRows.single['id'], 'holding');
+    expect(holdingRows.single['name'], 'Solaris Capital');
+    expect(snapshot.slotsUsed, 1);
+  });
 }

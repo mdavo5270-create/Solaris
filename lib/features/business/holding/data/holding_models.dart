@@ -149,6 +149,7 @@ enum HoldingActionResult {
   alreadyExists,
   conditionsNotMet,
   insufficientFunds,
+  noSlotAvailable,
   invalidName,
   notPaused,
   unavailable,

@@ -9,9 +9,18 @@ import 'screens/holding_rename_screen.dart';
 import 'screens/holding_stage_screen.dart';
 
 class HoldingModule extends StatefulWidget {
-  const HoldingModule({super.key, this.repository});
+  const HoldingModule({
+    super.key,
+    this.repository,
+    this.openDirectlyIfCreated = false,
+    this.onChanged,
+    this.onExit,
+  });
 
   final HoldingRepository? repository;
+  final bool openDirectlyIfCreated;
+  final Future<void> Function()? onChanged;
+  final VoidCallback? onExit;
 
   @override
   State<HoldingModule> createState() => _HoldingModuleState();
@@ -20,6 +29,7 @@ class HoldingModule extends StatefulWidget {
 class _HoldingModuleState extends State<HoldingModule> {
   late final HoldingController _controller = HoldingController(
     repository: widget.repository ?? HoldingRepository(),
+    onChanged: widget.onChanged,
   );
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
 
@@ -81,6 +91,11 @@ class _HoldingModuleState extends State<HoldingModule> {
           ),
         );
       }
+      final snapshot = _controller.snapshot!;
+      final openHome =
+          widget.openDirectlyIfCreated &&
+          snapshot.holdingExists &&
+          !snapshot.isClosed;
       return NavigatorPopHandler<Object?>(
         onPopWithResult: (_) => _navigator.currentState?.maybePop(),
         child: Navigator(
@@ -90,9 +105,24 @@ class _HoldingModuleState extends State<HoldingModule> {
             builder: (_) => HoldingFusionsScreen(
               controller: _controller,
               onOpenHolding: _openHolding,
-              onExit: () => Navigator.of(context).maybePop(),
+              onExit: widget.onExit ?? () => Navigator.of(context).maybePop(),
             ),
           ),
+          initialRoute: openHome ? '/holding-home' : null,
+          onGenerateInitialRoutes: (_, initialRoute) => [
+            MaterialPageRoute<void>(
+              settings: RouteSettings(name: initialRoute),
+              builder: (_) => openHome
+                  ? _holdingHome(context)
+                  : HoldingFusionsScreen(
+                      controller: _controller,
+                      onOpenHolding: _openHolding,
+                      onExit:
+                          widget.onExit ??
+                          () => Navigator.of(context).maybePop(),
+                    ),
+            ),
+          ],
         ),
       );
     },
@@ -100,15 +130,23 @@ class _HoldingModuleState extends State<HoldingModule> {
 
   void _openHolding() {
     _navigator.currentState?.push(
-      MaterialPageRoute<void>(
-        builder: (_) => HoldingHomeScreen(
-          controller: _controller,
-          onOpenStage: _openStage,
-          onOpenInfos: _openInfos,
-        ),
-      ),
+      MaterialPageRoute<void>(builder: (_) => _holdingHome(context)),
     );
   }
+
+  Widget _holdingHome(BuildContext context) => HoldingHomeScreen(
+    controller: _controller,
+    onOpenStage: _openStage,
+    onOpenInfos: _openInfos,
+    onBack: () {
+      final navigator = _navigator.currentState;
+      if (navigator?.canPop() ?? false) {
+        navigator!.pop();
+      } else {
+        widget.onExit?.call();
+      }
+    },
+  );
 
   void _openStage(int stage) {
     _navigator.currentState?.push(

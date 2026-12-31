@@ -7,7 +7,8 @@ enum BusinessCategory {
   technologie('Technologie'),
   construction('Construction'),
   agriculture('Agriculture'),
-  hotel('Hôtel');
+  hotel('Hôtel'),
+  holding('Société holding');
 
   const BusinessCategory(this.label);
 

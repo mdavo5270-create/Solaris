@@ -186,6 +186,8 @@ class HoldingFusionsScreen extends StatelessWidget {
       'Les trois conditions de création ne sont pas réunies.',
     HoldingActionResult.insufficientFunds =>
       'Solde insuffisant sur le Compte Titres.',
+    HoldingActionResult.noSlotAvailable =>
+      'Aucun emplacement libre. Achetez un emplacement avant d’ouvrir la Holding.',
     _ => 'Création de la Holding impossible.',
   };
 }

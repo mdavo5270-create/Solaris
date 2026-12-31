@@ -8,7 +8,10 @@ import 'package:solaris/features/business/holding/ui/holding_controller.dart';
 import 'package:solaris/features/business/holding/ui/screens/holding_fusions_screen.dart';
 
 class _HoldingStore implements HoldingStore {
-  _HoldingStore({bool allOwned = false}) {
+  _HoldingStore({
+    bool allOwned = false,
+    this.createResult = HoldingActionResult.success,
+  }) {
     final companies = [
       for (var index = 0; index < HoldingConfig.topCount; index++)
         HoldingCompanyShare(
@@ -43,6 +46,7 @@ class _HoldingStore implements HoldingStore {
   }
 
   late HoldingSnapshot _snapshot;
+  final HoldingActionResult createResult;
   String? createdName;
 
   @override
@@ -54,8 +58,9 @@ class _HoldingStore implements HoldingStore {
     if (normalized.isEmpty || normalized.length > 40) {
       return HoldingActionResult.invalidName;
     }
+    if (createResult != HoldingActionResult.success) return createResult;
     createdName = normalized;
-    return HoldingActionResult.success;
+    return createResult;
   }
 
   @override
@@ -149,6 +154,42 @@ void main() {
         .toList();
     expect(progressBars[1].value, 1);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('affiche clairement le refus faute d’emplacement libre', (
+    tester,
+  ) async {
+    final controller = HoldingController(
+      repository: _HoldingStore(
+        createResult: HoldingActionResult.noSlotAvailable,
+      ),
+    );
+    await controller.refresh();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HoldingFusionsScreen(
+          controller: controller,
+          onOpenHolding: () {},
+          onExit: () {},
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.text('Ouvrir'));
+    await tester.tap(find.text('Ouvrir'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Solaris');
+    await tester.tap(find.text('Valider'));
+    await tester.pump();
+
+    expect(
+      find.text(
+        'Aucun emplacement libre. Achetez un emplacement avant d’ouvrir la Holding.',
+      ),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

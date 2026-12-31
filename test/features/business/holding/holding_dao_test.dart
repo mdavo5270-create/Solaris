@@ -12,6 +12,7 @@ import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
+import 'package:solaris/features/business/data/business_repository.dart';
 import 'package:solaris/features/business/holding/data/holding_dao.dart';
 import 'package:solaris/features/business/holding/data/holding_models.dart';
 import 'package:solaris/features/business/holding/rules/holding_config.dart';
@@ -186,6 +187,18 @@ void main() {
 
       final created = await db.query('holding_state', columns: const ['name']);
       expect(created.single['name'], 'Solaris Capital');
+      final businessCompany = (await db.query(
+        'business_companies',
+        where: 'category = ?',
+        whereArgs: ['holding'],
+      )).single;
+      expect(businessCompany['id'], 'holding');
+      expect(businessCompany['name'], 'Solaris Capital');
+      final businessSnapshot = await BusinessRepository(
+        databaseProvider: () async => db,
+      ).read();
+      expect(businessSnapshot.slotsUsed, 1);
+      expect(businessSnapshot.companies.single.name, 'Solaris Capital');
       final outsider = catalog.firstWhere(
         (stock) => !initial.contains(stock.ticker),
       );
@@ -201,6 +214,41 @@ void main() {
       expect(await db.query('holding_targets'), hasLength(40));
     },
   );
+
+  test('refuse la création quand tous les emplacements sont occupés', () async {
+    const categories = ['restaurant', 'boulangerie', 'boutique'];
+    for (var index = 0; index < categories.length; index++) {
+      await db.insert('business_companies', {
+        'id': 'existing-$index',
+        'category': categories[index],
+        'name': 'Entreprise $index',
+        'created_at_ms': now,
+      });
+    }
+
+    final dao = await createDao();
+    expect(
+      await dao.create('Holding sans slot'),
+      HoldingActionResult.noSlotAvailable,
+    );
+    expect(await db.query('holding_state'), isEmpty);
+    expect(await db.query('business_companies'), hasLength(3));
+  });
+
+  test('le renommage met à jour le nom de l’entreprise Business', () async {
+    final dao = await createDao();
+    expect(await dao.create('Nom initial'), HoldingActionResult.success);
+
+    expect(await dao.rename('Nom renommé'), HoldingActionResult.success);
+
+    final company = (await db.query(
+      'business_companies',
+      where: 'category = ?',
+      whereArgs: ['holding'],
+    )).single;
+    expect(company['name'], 'Nom renommé');
+    expect((await db.query('holding_state')).single['name'], 'Nom renommé');
+  });
 
   test(
     'acquiert les 40 titres sur 720 minutes, enchaîne les paliers et clôture',
@@ -251,6 +299,20 @@ void main() {
       );
       expect(businessAfter - businessBefore, treasury + expectedRefund.toInt());
       expect(await db.query('holding_sealed_positions'), isEmpty);
+      expect(
+        await db.query(
+          'business_companies',
+          where: 'category = ?',
+          whereArgs: ['holding'],
+        ),
+        isEmpty,
+      );
+      expect(
+        (await BusinessRepository(
+          databaseProvider: () async => db,
+        ).read()).slotsUsed,
+        0,
+      );
       expect(await db.query('stock_positions'), hasLength(40));
       expect((await dao.read()).status, 'cloturee');
       await expectLater(

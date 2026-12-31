@@ -17,8 +17,7 @@ class BusinessSnapshot {
   final String playerName;
   final int slotsOwned;
 
-  /// Toujours vide tant que les fiches métier n'existent pas.
-  final List<BusinessCategory> companies;
+  final List<BusinessCompany> companies;
 
   /// Revenu horaire total : nul sans entreprise.
   int get revenuePerHourMinor => 0;
@@ -28,6 +27,15 @@ class BusinessSnapshot {
   int get slotsFree => slotsOwned - companies.length;
 
   BigInt get nextSlotPriceMinor => BusinessRules.nextSlotPriceMinor(slotsOwned);
+}
+
+class BusinessCompany {
+  const BusinessCompany({required this.category, required this.name});
+
+  final BusinessCategory category;
+  final String name;
+
+  String get displayName => name.trim().isEmpty ? category.label : name.trim();
 }
 
 enum SlotPurchaseResult { success, insufficientFunds }

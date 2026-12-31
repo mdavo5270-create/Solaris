@@ -91,12 +91,14 @@ class BusinessServiceTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.iconColor = BusinessColors.gold,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final Color iconColor;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -115,7 +117,7 @@ class BusinessServiceTile extends StatelessWidget {
                 color: const Color(0xFF1A1B1E),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: BusinessColors.gold),
+              child: Icon(icon, color: iconColor),
             ),
             const SizedBox(width: 14),
             Expanded(

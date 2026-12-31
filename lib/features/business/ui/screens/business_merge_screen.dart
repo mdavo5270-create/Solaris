@@ -13,7 +13,9 @@ class BusinessMergeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final owned = controller.snapshot!.companies.toSet();
+    final owned = controller.snapshot!.companies
+        .map((company) => company.category)
+        .toSet();
     return BusinessScaffold(
       title: 'Fusion d’entreprises',
       children: [
