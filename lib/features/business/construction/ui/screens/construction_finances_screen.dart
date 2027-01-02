@@ -51,6 +51,26 @@ class ConstructionFinancesScreen extends StatelessWidget {
     try {
       final refund = await controller.closeCompany();
       if (!context.mounted) return;
+      if (refund == -1) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Vendez tous les chantiers terminés avant de fermer l’entreprise.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (refund == -2) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Horloge incohérente : rétablissez l’heure avant toute opération.',
+            ),
+          ),
+        );
+        return;
+      }
       if (refund == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('L’entreprise est introuvable.')),

@@ -11,6 +11,8 @@ import '../../investissement/immobilier/rules/upgrade_rules.dart';
 import '../../patrimoine/data/patrimoine_catalog_loader.dart';
 import '../../patrimoine/data/models/patrimoine_models.dart';
 import '../../patrimoine/rules/patrimoine_rules.dart';
+import '../../business/construction/data/construction_catalog_loader.dart';
+import '../../business/construction/data/models/construction_models.dart';
 import '../data/models/profil_models.dart';
 import '../rules/stats_rules.dart';
 
@@ -36,11 +38,13 @@ class ProfilRepository implements ProfilStore {
       await rootBundle.loadString('assets/catalogs/properties.json'),
     );
     final patrimoine = await PatrimoineCatalogLoader().load();
+    final construction = await const ConstructionCatalogLoader().load();
     return ProfilCatalog(
       stocks: stocks,
       cryptos: cryptos,
       properties: properties,
       patrimoine: patrimoine,
+      construction: construction,
     );
   }
 
@@ -340,6 +344,34 @@ class ProfilRepository implements ProfilStore {
         category: ProfilFortuneCategory.business,
       ),
     );
+    if (catalog.construction != null) {
+      var constructionValue = BigInt.zero;
+      final inventoryRows = await db.query('construction_inventory');
+      for (final row in inventoryRows) {
+        final resource = ConstructionResource.fromId(
+          row['resource_id']! as String,
+        );
+        final quantity = row['quantity']! as int;
+        constructionValue +=
+            BigInt.from(quantity) *
+            BigInt.from(catalog.construction!.unitPriceMinor(resource));
+      }
+      final activeJobs = await db.query(
+        'construction_jobs',
+        where: "status = 'building'",
+      );
+      for (final row in activeJobs) {
+        constructionValue += BigInt.from(row['cost_minor']! as int);
+      }
+      netWorth.add(
+        ProfilValueLine(
+          section: 'H. Entreprises',
+          label: 'Construction : ressources et chantiers',
+          amountMinor: constructionValue,
+          category: ProfilFortuneCategory.business,
+        ),
+      );
+    }
 
     final stocksLedger = [
       for (final row in await db.query(
@@ -352,6 +384,7 @@ class ProfilRepository implements ProfilStore {
           quantity: row['quantity']! as int,
           priceMinor: row['price_minor']! as int,
           feesMinor: row['fees_minor']! as int,
+          creditedMinor: row['credited_minor'] as int?,
         ),
     ];
     final cryptoLedger = [
@@ -372,6 +405,7 @@ class ProfilRepository implements ProfilStore {
           propertyId: row['property_id']! as String,
           kind: row['kind']! as String,
           amountMinor: row['amount_minor']! as int,
+          creditedMinor: row['credited_minor'] as int?,
         ),
     ];
     final patrimoineLedger = [
@@ -393,6 +427,15 @@ class ProfilRepository implements ProfilStore {
       'rent_ledger',
       columns: const ['amount_minor'],
     );
+    final constructionSoldJobs = await db.query(
+      'construction_jobs',
+      columns: const ['profit_minor'],
+      where: "status = 'sold'",
+    );
+    final constructionGains = constructionSoldJobs.fold(
+      BigInt.zero,
+      (total, row) => total + BigInt.from(row['profit_minor']! as int),
+    );
     BigInt sumAmounts(List<Map<String, Object?>> rows) => rows.fold(
       BigInt.zero,
       (total, row) => total + BigInt.from(row['amount_minor']! as int),
@@ -408,25 +451,44 @@ class ProfilRepository implements ProfilStore {
             .where((item) => item.category == category)
             .length,
     };
+    final businessCompanyRows = await db.query(
+      'business_companies',
+      columns: const ['category'],
+    );
+    final businessCategories = {
+      for (final row in businessCompanyRows) row['category']! as String,
+    };
+    final activeHolding = await db.query(
+      'holding_state',
+      columns: const ['status'],
+      where: "id = 1 AND status != 'cloturee'",
+      limit: 1,
+    );
+    final businessCompanyCount =
+        businessCategories.length +
+        (activeHolding.isNotEmpty && !businessCategories.contains('holding')
+            ? 1
+            : 0);
+    final slotsOwned = await _businessSlotsOwned(db);
     final acquiredCompanies = heldShares.entries.where((entry) {
       final stock = stocksByTicker[entry.key]!;
       return StatsRules.companyIsBoughtOut(
         ownedShares: entry.value,
-        existingShares: stock.totalShares,
+        existingShares: stock.floatShares,
       );
     }).length;
     final statistics = <ProfilStatistic>[
-      const ProfilStatistic(
+      ProfilStatistic(
         label: 'Entreprises',
-        owned: 0,
+        owned: businessCompanyCount,
         total: 0,
         group: ProfilStatisticGroup.possessions,
         showTotal: false,
       ),
       ProfilStatistic(
         label: 'Emplacements',
-        owned: 0,
-        total: await _businessSlotsOwned(db),
+        owned: businessCompanyCount,
+        total: slotsOwned,
         group: ProfilStatisticGroup.possessions,
       ),
       ProfilStatistic(
@@ -492,7 +554,7 @@ class ProfilRepository implements ProfilStore {
         ),
     ];
     final gains = <ProfilGain>[
-      ProfilGain(label: 'Affaires', amountMinor: BigInt.zero),
+      ProfilGain(label: 'Affaires', amountMinor: constructionGains),
       ProfilGain(label: 'Loyers', amountMinor: sumAmounts(rents)),
       ProfilGain(label: 'Dividendes', amountMinor: sumAmounts(dividends)),
       ProfilGain(

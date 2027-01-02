@@ -24,6 +24,7 @@ class BusinessMerge {
 
 abstract final class BusinessConfig {
   static const startingSlots = 3;
+  static const maxSlots = 8;
 
   /// Prix du premier emplacement acheté : 1 000,00 Lira.
   static const firstSlotPriceMinor = 100000;

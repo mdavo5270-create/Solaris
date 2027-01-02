@@ -19,4 +19,6 @@ String constructionResultMessage(
     'Élément introuvable ou société fermée.',
   ConstructionOperationResult.notReady =>
     'Le chantier n’est pas encore terminé.',
+  ConstructionOperationResult.clockRollback =>
+    'Horloge incohérente : rétablissez l’heure avant toute opération.',
 };

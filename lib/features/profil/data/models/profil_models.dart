@@ -2,6 +2,7 @@ import '../../../investissement/bourse/catalog/stock_definition.dart';
 import '../../../investissement/crypto/catalog/crypto_definition.dart';
 import '../../../investissement/immobilier/catalog/property_definition.dart';
 import '../../../patrimoine/data/models/patrimoine_models.dart';
+import '../../../business/construction/data/models/construction_models.dart';
 
 class ProfilCatalog {
   const ProfilCatalog({
@@ -9,12 +10,14 @@ class ProfilCatalog {
     required this.cryptos,
     required this.properties,
     required this.patrimoine,
+    this.construction,
   });
 
   final List<StockDefinition> stocks;
   final CryptoCatalog cryptos;
   final List<PropertyDefinition> properties;
   final List<CatalogItem> patrimoine;
+  final ConstructionCatalog? construction;
 }
 
 enum ProfilFortuneCategory {
@@ -124,6 +127,7 @@ class StockLedgerEntry {
     required this.quantity,
     required this.priceMinor,
     required this.feesMinor,
+    this.creditedMinor,
   });
 
   final String ticker;
@@ -131,6 +135,7 @@ class StockLedgerEntry {
   final int quantity;
   final int priceMinor;
   final int feesMinor;
+  final int? creditedMinor;
 }
 
 class CryptoLedgerEntry {
@@ -152,11 +157,13 @@ class PropertyLedgerEntry {
     required this.propertyId,
     required this.kind,
     required this.amountMinor,
+    this.creditedMinor,
   });
 
   final String propertyId;
   final String kind;
   final int amountMinor;
+  final int? creditedMinor;
 }
 
 class PatrimoineLedgerEntry {

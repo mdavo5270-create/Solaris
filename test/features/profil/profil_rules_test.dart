@@ -103,6 +103,17 @@ void main() {
     );
   });
 
+  test('buyout comparison uses floatShares rather than totalShares', () {
+    expect(
+      StatsRules.companyIsBoughtOut(ownedShares: 40, existingShares: 40),
+      isTrue,
+    );
+    expect(
+      StatsRules.companyIsBoughtOut(ownedShares: 40, existingShares: 100),
+      isFalse,
+    );
+  });
+
   test('realized gains are reconstructed separately from each ledger', () {
     final stock = StatsRules.realizedStockGains([
       const StockLedgerEntry(
@@ -208,5 +219,59 @@ void main() {
       ]),
       BigInt.from(-1),
     );
+  });
+
+  test('stock and property gains use the amount actually credited', () {
+    final stock = StatsRules.realizedStockGains([
+      const StockLedgerEntry(
+        ticker: 'SOL',
+        side: 'buy',
+        quantity: 1,
+        priceMinor: 100,
+        feesMinor: 0,
+      ),
+      const StockLedgerEntry(
+        ticker: 'SOL',
+        side: 'sell',
+        quantity: 1,
+        priceMinor: 150,
+        feesMinor: 0,
+        creditedMinor: 110,
+      ),
+    ]);
+    final property = StatsRules.realizedPropertyGains([
+      const PropertyLedgerEntry(
+        propertyId: 'p1',
+        kind: 'buy',
+        amountMinor: 100,
+      ),
+      const PropertyLedgerEntry(
+        propertyId: 'p1',
+        kind: 'sell',
+        amountMinor: 150,
+        creditedMinor: 110,
+      ),
+    ]);
+
+    expect(stock, BigInt.from(10));
+    expect(property, BigInt.from(10));
+  });
+
+  test('NFT purchases use average cost when units leave the position', () {
+    final gain = StatsRules.realizedCryptoGains([
+      const CryptoLedgerEntry(
+        kind: 'buy',
+        symbol: 'BTC',
+        units: 4,
+        totalMinor: 400,
+      ),
+      const CryptoLedgerEntry(
+        kind: 'nft',
+        symbol: 'BTC',
+        units: 1,
+        totalMinor: 120,
+      ),
+    ]);
+    expect(gain, BigInt.from(20));
   });
 }

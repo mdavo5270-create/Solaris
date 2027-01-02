@@ -356,6 +356,7 @@ void main() {
     final latest = now;
     now = now.subtract(const Duration(days: 30));
     expect(await balance(), 25000 * maxCatchUpPeriods);
+    expect(await dao.buy('p16'), ImmoResult.clockRollback);
     now = latest;
     expect(await balance(), 25000 * maxCatchUpPeriods);
     advance(1);

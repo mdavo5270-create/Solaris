@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/format/money_format.dart';
 import '../../data/models/business_models.dart';
+import '../../rules/business_config.dart';
 import '../business_controller.dart';
 import '../widgets/business_widgets.dart';
 
@@ -25,6 +26,10 @@ class BusinessSlotsScreen extends StatelessWidget {
         SlotPurchaseResult.insufficientFunds =>
           'Solde insuffisant : il manque '
               '${_price(data.nextSlotPriceMinor - BigInt.from(data.balanceMinor))}.',
+        SlotPurchaseResult.maxSlotsReached =>
+          'Vous possédez déjà le maximum de 8 emplacements.',
+        SlotPurchaseResult.minimumCategoriesRequired =>
+          'Créez au moins une autre catégorie avant d’acheter un emplacement.',
       };
     } catch (error, stack) {
       FlutterError.reportError(
@@ -88,7 +93,11 @@ class BusinessSlotsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 FilledButton(
-                  onPressed: controller.busy ? null : () => _buy(context),
+                  onPressed:
+                      controller.busy ||
+                          data.slotsOwned >= BusinessConfig.maxSlots
+                      ? null
+                      : () => _buy(context),
                   style: FilledButton.styleFrom(
                     backgroundColor: BusinessColors.gold,
                     foregroundColor: Colors.black,

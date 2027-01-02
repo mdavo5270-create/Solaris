@@ -200,16 +200,38 @@ void main() {
       ConstructionOperationResult.success,
     );
     final before = await db.query('construction_ledger');
-    await expectLater(
-      repository.renameCompany(name: 'Temps', nowMs: now - 1),
-      throwsStateError,
+    expect(
+      await repository.renameCompany(name: 'Temps', nowMs: now - 1),
+      ConstructionOperationResult.clockRollback,
     );
-    await expectLater(repository.read(nowMs: now - 1), throwsStateError);
+    final snapshot = await repository.read(nowMs: now - 1);
+    expect(snapshot.clockRollback, isTrue);
     expect(await db.query('construction_ledger'), before);
     expect(await businessBalance(), 5500000);
   });
 
-  test('clôture rembourse 30 %, perd stock et chantiers', () async {
+  test('clôture bloque si un chantier terminé n’est pas vendu', () async {
+    await setBusinessBalance(10000000);
+    const now = 1700000000000;
+    expect(
+      await repository.foundCompany(name: 'Chantier', nowMs: now),
+      ConstructionOperationResult.success,
+    );
+    await db.insert('construction_jobs', {
+      'building_id': 'b01',
+      'started_at_ms': now,
+      'ends_at_ms': now + 1,
+      'cost_minor': 500000,
+      'sale_minor': 600000,
+      'profit_minor': 100000,
+      'status': 'building',
+    });
+
+    expect(await repository.closeCompany(nowMs: now + 2), -1);
+    expect(await db.query('construction_companies'), hasLength(1));
+  });
+
+  test('clôture rembourse 30 %, conserve les chantiers vendus', () async {
     await setBusinessBalance(10000000);
     const now = 1700000000000;
     expect(
@@ -223,11 +245,20 @@ void main() {
       ),
       ConstructionOperationResult.success,
     );
+    await db.insert('construction_jobs', {
+      'building_id': 'b01',
+      'started_at_ms': now,
+      'ends_at_ms': now + 1,
+      'cost_minor': 500000,
+      'sale_minor': 600000,
+      'profit_minor': 100000,
+      'status': 'sold',
+    });
     expect(await repository.closeCompany(nowMs: now + 2), 1350000);
     expect(await businessBalance(), 10000000 - 4500000 - 500000 + 1350000);
     expect(await db.query('construction_companies'), isEmpty);
     expect(await db.query('business_companies'), isEmpty);
-    expect(await db.query('construction_jobs'), isEmpty);
+    expect(await db.query('construction_jobs'), hasLength(1));
     final inventory = await db.query('construction_inventory');
     expect(inventory.every((row) => row['quantity'] == 0), isTrue);
     expect(

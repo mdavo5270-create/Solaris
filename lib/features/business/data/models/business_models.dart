@@ -38,6 +38,11 @@ class BusinessCompany {
   String get displayName => name.trim().isEmpty ? category.label : name.trim();
 }
 
-enum SlotPurchaseResult { success, insufficientFunds }
+enum SlotPurchaseResult {
+  success,
+  insufficientFunds,
+  maxSlotsReached,
+  minimumCategoriesRequired,
+}
 
 enum BusinessTransferKind { deposit, withdraw }

@@ -122,6 +122,38 @@ void main() {
     await expectLater(db.delete('business_slot_ledger'), throwsA(anything));
   });
 
+  test('achats d’emplacements plafonnés à 8', () async {
+    await db.update('business_state', {'slots_owned': 8}, where: 'id = 1');
+    expect(await repository.buySlot(), SlotPurchaseResult.maxSlotsReached);
+  });
+
+  test(
+    'achat d’emplacement bloqué quand seulement 3 catégories restent',
+    () async {
+      var index = 0;
+      for (final category in [
+        'restaurant',
+        'boulangerie',
+        'boutique',
+        'transport',
+        'technologie',
+      ]) {
+        await db.insert('business_companies', {
+          'id': 'company-$index',
+          'category': category,
+          'name': category,
+          'created_at_ms': index,
+        });
+        index++;
+      }
+      await repository.transfer(BusinessTransferKind.deposit, 500000);
+      expect(
+        await repository.buySlot(),
+        SlotPurchaseResult.minimumCategoriesRequired,
+      );
+    },
+  );
+
   test(
     'réconcilie une Holding active sans écraser une entreprise existante',
     () async {

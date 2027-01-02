@@ -7,6 +7,7 @@ import 'package:solaris/core/database/migrations/database_migration_v5.dart';
 import 'package:solaris/core/database/migrations/database_migration_v9.dart';
 import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
+import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
@@ -15,6 +16,7 @@ import 'package:solaris/features/investissement/bourse/catalog/stock_definition.
 import 'package:solaris/features/investissement/crypto/catalog/crypto_definition.dart';
 import 'package:solaris/features/investissement/immobilier/catalog/property_definition.dart';
 import 'package:solaris/features/patrimoine/data/models/patrimoine_models.dart';
+import 'package:solaris/features/business/construction/data/models/construction_models.dart';
 import 'package:solaris/features/profil/data/models/profil_models.dart';
 import 'package:solaris/features/profil/data/profil_repository.dart';
 import 'package:solaris/features/profil/rules/net_worth_rules.dart';
@@ -102,6 +104,18 @@ void main() {
         rating: 1,
       ),
     ],
+    construction: const ConstructionCatalog(
+      unitPricesLira: {
+        ConstructionResource.builders: 500,
+        ConstructionResource.metal: 100,
+        ConstructionResource.wood: 50,
+        ConstructionResource.concrete: 40,
+      },
+      creationCostLira: 450000,
+      renameCostLira: 250,
+      closureRefundBps: 3000,
+      buildings: [],
+    ),
   );
 
   setUpAll(() {
@@ -122,6 +136,7 @@ void main() {
       DatabaseMigrationV9.statements,
       DatabaseMigrationV10.statements,
       DatabaseMigrationV11.statements,
+      DatabaseMigrationV12.statements,
       DatabaseMigrationV13.statements,
       DatabaseMigrationV14.statements,
       DatabaseMigrationV15.statements,
@@ -402,6 +417,72 @@ void main() {
   );
 
   test(
+    'fortune Construction reste inchangée après achat et lancement',
+    () async {
+      await db.update(
+        'bank_accounts',
+        {'balance_minor': 1000000},
+        where: 'id = ?',
+        whereArgs: [DatabaseConstants.accountBusiness],
+      );
+      final before = await repository.read();
+      await db.update(
+        'construction_inventory',
+        {'quantity': 1},
+        where: 'resource_id = ?',
+        whereArgs: ['builders'],
+      );
+      await db.update(
+        'bank_accounts',
+        {'balance_minor': 950000},
+        where: 'id = ?',
+        whereArgs: [DatabaseConstants.accountBusiness],
+      );
+      await db.insert('construction_jobs', {
+        'building_id': 'b01',
+        'started_at_ms': 1,
+        'ends_at_ms': 3600001,
+        'cost_minor': 500000,
+        'sale_minor': 600000,
+        'profit_minor': 100000,
+        'status': 'building',
+      });
+      await db.update(
+        'bank_accounts',
+        {'balance_minor': 450000},
+        where: 'id = ?',
+        whereArgs: [DatabaseConstants.accountBusiness],
+      );
+
+      final after = await repository.read();
+      expect(after.totalFortuneMinor, before.totalFortuneMinor);
+    },
+  );
+
+  test(
+    'les gains Affaires utilisent les ventes Construction conservées',
+    () async {
+      await db.insert('construction_jobs', {
+        'building_id': 'b01',
+        'started_at_ms': 1,
+        'ends_at_ms': 3600001,
+        'cost_minor': 500000,
+        'sale_minor': 600000,
+        'profit_minor': 100000,
+        'status': 'sold',
+      });
+
+      final snapshot = await repository.read();
+      expect(
+        snapshot.gains
+            .singleWhere((gain) => gain.label == 'Affaires')
+            .amountMinor,
+        BigInt.from(100000),
+      );
+    },
+  );
+
+  test(
     'la position scellée rejoint Holding sans double compter les actions',
     () async {
       await db.insert('holding_state', {
@@ -435,7 +516,7 @@ void main() {
       );
       expect(
         snapshot.netWorthLines
-            .singleWhere((line) => line.section == 'H. Entreprises')
+            .singleWhere((line) => line.label == 'Société Holding')
             .amountMinor,
         BigInt.from(275),
       );

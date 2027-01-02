@@ -57,9 +57,7 @@ class ConstructionRepository implements ConstructionStore {
               capitalizationMinor:
                   companyRows.single['capitalization_minor']! as int,
             );
-      if (company != null && nowMs < company.startedAtMs) {
-        throw StateError('L’horloge est antérieure à la création.');
-      }
+      var clockRollback = company != null && nowMs < company.startedAtMs;
 
       final inventoryRows = await txn.query('construction_inventory');
       final inventory = <ConstructionResource, int>{
@@ -76,7 +74,8 @@ class ConstructionRepository implements ConstructionStore {
       for (final row in jobRows) {
         final startedAtMs = row['started_at_ms']! as int;
         if (nowMs < startedAtMs) {
-          throw StateError('L’horloge est antérieure au début du chantier.');
+          clockRollback = true;
+          continue;
         }
         final endsAtMs = row['ends_at_ms']! as int;
         final sold = row['status'] == 'sold';
@@ -110,6 +109,7 @@ class ConstructionRepository implements ConstructionStore {
         totalGainsMinor: _toInt(gains),
         averageProfitPerHourMinor: _toInt(averageProfitPerHour),
         company: company,
+        clockRollback: clockRollback,
       );
     });
   }
@@ -194,7 +194,7 @@ class ConstructionRepository implements ConstructionStore {
       final company = await _company(txn);
       if (company == null) return ConstructionOperationResult.notFound;
       if (nowMs < (company['started_at_ms']! as int)) {
-        throw StateError('L’horloge est antérieure à la création.');
+        return ConstructionOperationResult.clockRollback;
       }
       final result = await _post(
         txn,
@@ -250,7 +250,7 @@ class ConstructionRepository implements ConstructionStore {
       final company = await _company(txn);
       if (company == null) return ConstructionOperationResult.notFound;
       if (nowMs < (company['started_at_ms']! as int)) {
-        throw StateError('L’horloge est antérieure à la création.');
+        return ConstructionOperationResult.clockRollback;
       }
       final balance = (await _businessAccount(txn))['balance_minor']! as int;
       if (totalCost > BigInt.from(balance)) {
@@ -305,7 +305,7 @@ class ConstructionRepository implements ConstructionStore {
       if (company == null) return ConstructionOperationResult.notFound;
       final startedAtMs = company['started_at_ms']! as int;
       if (nowMs < startedAtMs) {
-        throw StateError('L’horloge est antérieure à la création.');
+        return ConstructionOperationResult.clockRollback;
       }
       final deliveredRows = await txn.rawQuery(
         'SELECT COUNT(*) AS count FROM construction_jobs WHERE ends_at_ms <= ?',
@@ -385,7 +385,7 @@ class ConstructionRepository implements ConstructionStore {
       final company = await _company(txn);
       if (company == null) return ConstructionOperationResult.notFound;
       if (nowMs < (company['started_at_ms']! as int)) {
-        throw StateError('L’horloge est antérieure à la création.');
+        return ConstructionOperationResult.clockRollback;
       }
       final rows = await txn.query(
         'construction_jobs',
@@ -395,7 +395,7 @@ class ConstructionRepository implements ConstructionStore {
       if (rows.isEmpty) return ConstructionOperationResult.notFound;
       final job = rows.single;
       if (nowMs < (job['started_at_ms']! as int)) {
-        throw StateError('L’horloge est antérieure au début du chantier.');
+        return ConstructionOperationResult.clockRollback;
       }
       if (nowMs < (job['ends_at_ms']! as int)) {
         return ConstructionOperationResult.notReady;
@@ -436,8 +436,15 @@ class ConstructionRepository implements ConstructionStore {
       if (company == null) return null;
       final startedAtMs = company['started_at_ms']! as int;
       if (nowMs < startedAtMs) {
-        throw StateError('L’horloge est antérieure à la création.');
+        return -2;
       }
+      final completedUnsold = await txn.query(
+        'construction_jobs',
+        columns: const ['id'],
+        where: "status = 'building' AND ends_at_ms <= ?",
+        whereArgs: [nowMs],
+      );
+      if (completedUnsold.isNotEmpty) return -1;
       final refund = ConstructionRules.closureRefundMinor(
         capitalizationMinor: company['capitalization_minor']! as int,
         refundBps: catalog.closureRefundBps,
@@ -451,7 +458,7 @@ class ConstructionRepository implements ConstructionStore {
           nowMs: nowMs,
         );
       }
-      await txn.delete('construction_jobs');
+      await txn.delete('construction_jobs', where: "status != 'sold'");
       await txn.update('construction_inventory', {'quantity': 0});
       await txn.delete(
         'business_companies',

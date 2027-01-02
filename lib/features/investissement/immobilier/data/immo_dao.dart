@@ -75,7 +75,12 @@ class ImmoDao implements ImmoRepository {
   }
 
   @override
-  Future<ImmoSnapshot> load() => _run((txn, _) => _snapshot(txn));
+  Future<ImmoSnapshot> load() => _run((txn, now) async {
+    final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+    final clockRollback =
+        _clock().millisecondsSinceEpoch < (profile['last_seen_at']! as int);
+    return _snapshot(txn, clockRollback: clockRollback);
+  }, blockOnRollback: false);
 
   @override
   Future<ImmoResult> deposit(int amountMinor) => _transfer(
@@ -103,6 +108,11 @@ class ImmoDao implements ImmoRepository {
     ImmoResult refusal,
   ) async {
     if (amountMinor < 100) return ImmoResult.invalidAmount;
+    final db = await _databaseProvider();
+    final profile = (await db.query('immo_profile', where: 'id = 1')).single;
+    if (_clock().millisecondsSinceEpoch < (profile['last_seen_at']! as int)) {
+      return ImmoResult.clockRollback;
+    }
     final done = await AccountDao(databaseProvider: _databaseProvider).transfer(
       fromAccountId: from,
       toAccountId: to,
@@ -231,16 +241,25 @@ class ImmoDao implements ImmoRepository {
   });
 
   @override
-  Future<void> toggleFavorite(String propertyId) => _run((txn, _) async {
-    final removed = await txn.delete(
-      'property_favorites',
-      where: 'property_id = ?',
-      whereArgs: [propertyId],
-    );
-    if (removed == 0) {
-      await txn.insert('property_favorites', {'property_id': propertyId});
-    }
-  });
+  Future<void> toggleFavorite(String propertyId) async {
+    final db = await _databaseProvider();
+    await db.transaction((txn) async {
+      final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+      if (_clock().millisecondsSinceEpoch < (profile['last_seen_at']! as int)) {
+        throw StateError(
+          'Horloge incohérente : rétablissez l’heure avant toute opération.',
+        );
+      }
+      final removed = await txn.delete(
+        'property_favorites',
+        where: 'property_id = ?',
+        whereArgs: [propertyId],
+      );
+      if (removed == 0) {
+        await txn.insert('property_favorites', {'property_id': propertyId});
+      }
+    });
+  }
 
   @override
   Future<ImmoResult> selectCard(String cardId) => _run((txn, _) async {
@@ -308,11 +327,20 @@ class ImmoDao implements ImmoRepository {
   });
 
   Future<T> _run<T>(
-    Future<T> Function(Transaction txn, int nowMs) action,
-  ) async {
+    Future<T> Function(Transaction txn, int nowMs) action, {
+    bool blockOnRollback = true,
+  }) async {
     final db = await _databaseProvider();
     var balanceChanged = false;
     final result = await db.transaction((txn) async {
+      final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+      final nowForClock = _clock().millisecondsSinceEpoch;
+      if (blockOnRollback && nowForClock < (profile['last_seen_at']! as int)) {
+        if (T == ImmoResult) {
+          return ImmoResult.clockRollback as T;
+        }
+        throw StateError('Horloge immobilière incohérente.');
+      }
       final before = await _immoBalance(txn);
       final now = await _settleRent(txn);
       final result = await action(txn, now);
@@ -533,7 +561,10 @@ class ImmoDao implements ImmoRepository {
     return result;
   }
 
-  Future<ImmoSnapshot> _snapshot(Transaction txn) async {
+  Future<ImmoSnapshot> _snapshot(
+    Transaction txn, {
+    bool clockRollback = false,
+  }) async {
     Future<Map<String, Object?>> account(String id) async => (await txn.query(
       'bank_accounts',
       where: 'id = ?',
@@ -597,6 +628,7 @@ class ImmoDao implements ImmoRepository {
         for (final row in await txn.query('immo_cards'))
           row['card_id']! as String: row['card_number']! as String,
       },
+      clockRollback: clockRollback,
     );
   }
 }

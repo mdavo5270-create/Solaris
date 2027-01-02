@@ -43,7 +43,9 @@ class StatsRules {
             : position.costBasis *
                   BigInt.from(entry.quantity) ~/
                   BigInt.from(position.quantity);
-        gains += netProceeds - disposedBasis;
+        gains += entry.creditedMinor == null
+            ? netProceeds - disposedBasis
+            : BigInt.from(entry.creditedMinor!) - disposedBasis;
         final remaining = position.quantity - entry.quantity;
         positions[entry.ticker] = (
           quantity: remaining,
@@ -65,7 +67,9 @@ class StatsRules {
           throw StateError('Invalid crypto ledger entry.');
         }
       }
-      if (entry.kind != 'buy' && entry.kind != 'sell') continue;
+      if (entry.kind != 'buy' && entry.kind != 'sell' && entry.kind != 'nft') {
+        continue;
+      }
       final position =
           positions[entry.symbol] ?? (units: 0, costMinor: BigInt.zero);
       if (entry.kind == 'buy') {
@@ -110,7 +114,9 @@ class StatsRules {
           if (basis == null) {
             throw StateError('Property sale has no recorded purchase.');
           }
-          gains += amount - basis;
+          gains += entry.creditedMinor == null
+              ? amount - basis
+              : BigInt.from(entry.creditedMinor!) - basis;
         default:
           throw StateError('Unknown property ledger kind: ${entry.kind}');
       }

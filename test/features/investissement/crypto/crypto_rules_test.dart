@@ -307,6 +307,25 @@ void main() {
     });
   });
 
+  test(
+    'le slippage cumule les unités consommées pendant la même période',
+    () async {
+      final h = await openHarness();
+      await h.service.deposit(100000000);
+      final firstLock = await h.service.lockQuote('BTC');
+      final units = 50;
+      final firstPreview = h.service.previewBuyUnits(firstLock, units);
+      expect((await h.service.buyUnits(firstLock, units)).isSuccess, isTrue);
+
+      final secondLock = await h.service.lockQuote('BTC');
+      final secondPreview = h.service.previewBuyUnits(secondLock, units);
+      expect(
+        secondPreview.impactBps,
+        greaterThanOrEqualTo(firstPreview.impactBps),
+      );
+    },
+  );
+
   group('5. NFT et skins', () {
     test('un skin BERM ne peut pas être payé avec le compte Crypto', () async {
       final h = await openHarness();

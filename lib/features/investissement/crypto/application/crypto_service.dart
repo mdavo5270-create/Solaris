@@ -40,6 +40,9 @@ class CryptoService implements CryptoApi {
   static const _fees = CryptoFees();
   static const _validator = CryptoOrderValidator();
   final _usedLocks = Expando<bool>();
+  final Map<String, int> _consumedBuyBySymbol = {};
+  final Map<String, int> _consumedSellBySymbol = {};
+  String _periodKey = '';
   bool _clockRollback = false;
 
   @override
@@ -52,6 +55,12 @@ class CryptoService implements CryptoApi {
   Future<void> sync() => _repository.transaction((dao) async {
     final hour = _ms ~/ _hourMs;
     final step = (_ms % _hourMs) ~/ _minuteMs + 1;
+    final nextPeriod = '$hour:$step';
+    if (_periodKey.isNotEmpty && _periodKey != nextPeriod) {
+      _consumedBuyBySymbol.clear();
+      _consumedSellBySymbol.clear();
+    }
+    _periodKey = nextPeriod;
     final market = await dao.market();
     if (await dao.catalogVersion() < 2) {
       final positions = await dao.positions();
@@ -244,7 +253,9 @@ class CryptoService implements CryptoApi {
       await dao.record(kind: kind, totalMinor: amount, at: _ms);
       return check;
     });
-    if (result.isSuccess) AccountBalanceEvents.notify();
+    if (result.isSuccess) {
+      AccountBalanceEvents.notify();
+    }
     return result;
   }
 
@@ -296,7 +307,12 @@ class CryptoService implements CryptoApi {
   @override
   CryptoOrder previewSell(QuoteLock lock, int units) {
     final asset = catalog.asset(lock.symbol);
-    final impactBps = _impactBps(units, lock.availableUnits);
+    final impactBps = _impactBps(
+      units,
+      lock.availableUnits,
+      symbol: lock.symbol,
+      buy: false,
+    );
     final executionPriceMinor = _impactPrice(
       lock.priceMinor,
       impactBps,
@@ -316,16 +332,30 @@ class CryptoService implements CryptoApi {
     );
   }
 
-  int _impactBps(int units, int availableUnits) {
+  int _impactBps(
+    int units,
+    int availableUnits, {
+    required String symbol,
+    required bool buy,
+  }) {
     if (units <= 0) return 0;
     if (availableUnits <= 0) return _maxImpactBps;
+    final consumed = buy
+        ? _consumedBuyBySymbol[symbol] ?? 0
+        : _consumedSellBySymbol[symbol] ?? 0;
+    final cumulativeUnits = BigInt.from(units) + BigInt.from(consumed);
     final impact =
-        BigInt.from(units) * BigInt.from(1000) ~/ BigInt.from(availableUnits);
+        cumulativeUnits * BigInt.from(1000) ~/ BigInt.from(availableUnits);
     return impact.toInt().clamp(0, _maxImpactBps).toInt();
   }
 
   CryptoOrder _buyOrderForUnits(QuoteLock lock, CryptoAsset asset, int units) {
-    final impactBps = _impactBps(units, lock.availableUnits);
+    final impactBps = _impactBps(
+      units,
+      lock.availableUnits,
+      symbol: lock.symbol,
+      buy: true,
+    );
     final executionPriceMinor = _impactPrice(
       lock.priceMinor,
       impactBps,
@@ -344,7 +374,12 @@ class CryptoService implements CryptoApi {
   }
 
   BigInt _buyTotalMinor(QuoteLock lock, CryptoAsset asset, int units) {
-    final impactBps = _impactBps(units, lock.availableUnits);
+    final impactBps = _impactBps(
+      units,
+      lock.availableUnits,
+      symbol: lock.symbol,
+      buy: true,
+    );
     final executionPriceMinor = _impactPrice(
       lock.priceMinor,
       impactBps,
@@ -413,7 +448,14 @@ class CryptoService implements CryptoApi {
       );
       return check;
     });
-    if (result.isSuccess) AccountBalanceEvents.notify();
+    if (result.isSuccess) {
+      _consumedBuyBySymbol.update(
+        lock.symbol,
+        (value) => value + order.units,
+        ifAbsent: () => order.units,
+      );
+      AccountBalanceEvents.notify();
+    }
     return result;
   }
 
@@ -452,14 +494,21 @@ class CryptoService implements CryptoApi {
       );
       return check;
     });
-    if (result.isSuccess) AccountBalanceEvents.notify();
+    if (result.isSuccess) {
+      _consumedSellBySymbol.update(
+        lock.symbol,
+        (value) => value + units,
+        ifAbsent: () => units,
+      );
+      AccountBalanceEvents.notify();
+    }
     return result;
   }
 
   @override
   Future<CryptoResult> buyCollectible(String id) async {
     await sync();
-    return _repository.transaction((dao) async {
+    final result = await _repository.transaction((dao) async {
       final item = catalog.collectible(id);
       if (item.kind == CollectibleKind.skin) {
         return const CryptoResult.failed(CryptoFailure.realMoneyUnavailable);
@@ -504,6 +553,18 @@ class CryptoService implements CryptoApi {
       );
       return check;
     });
+    if (result.isSuccess) {
+      final item = catalog.collectible(id);
+      if (item.priceUnits != null) {
+        _consumedSellBySymbol.update(
+          item.priceCurrency!,
+          (value) => value + item.priceUnits!,
+          ifAbsent: () => item.priceUnits!,
+        );
+      }
+      AccountBalanceEvents.notify();
+    }
+    return result;
   }
 
   @override

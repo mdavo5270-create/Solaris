@@ -15,6 +15,9 @@ enum ImmoResult {
   cardLocked('Cette carte n’est pas débloquée.'),
   badgeLocked('Ce badge n’est pas débloqué.'),
   badgeSlotsFull('Tous les emplacements de badges sont occupés.'),
+  clockRollback(
+    'Horloge incohérente : rétablissez l’heure avant toute opération.',
+  ),
   unknownProperty('Bien introuvable.');
 
   const ImmoResult(this.message);
@@ -63,6 +66,7 @@ class ImmoSnapshot {
     this.equippedBadgeSlotsByCard = const {},
     this.retainedUpgrades = const {},
     this.rentCapLostMinor = 0,
+    this.clockRollback = false,
   });
 
   final int balanceMinor;
@@ -81,6 +85,7 @@ class ImmoSnapshot {
   final Map<String, Map<String, int>> equippedBadgeSlotsByCard;
   final Map<String, Set<UpgradeType>> retainedUpgrades;
   final int rentCapLostMinor;
+  final bool clockRollback;
 
   ImmoCard get selectedCard => ImmoCard.byId(selectedCardId);
   int get level => immoLevel(badges);

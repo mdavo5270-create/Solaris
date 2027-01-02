@@ -137,6 +137,7 @@ class ConstructionSnapshot {
     required this.totalGainsMinor,
     required this.averageProfitPerHourMinor,
     this.company,
+    this.clockRollback = false,
   });
 
   final int nowMs;
@@ -147,6 +148,7 @@ class ConstructionSnapshot {
   final int totalGainsMinor;
   final int averageProfitPerHourMinor;
   final ConstructionCompany? company;
+  final bool clockRollback;
 
   bool get hasCompany => company != null;
   int get capitalizationMinor => company?.capitalizationMinor ?? 0;
@@ -175,4 +177,5 @@ enum ConstructionOperationResult {
   invalidInput,
   notFound,
   notReady,
+  clockRollback,
 }

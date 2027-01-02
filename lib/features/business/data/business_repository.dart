@@ -120,6 +120,24 @@ class BusinessRepository implements BusinessStore {
     final result = await db.transaction((txn) async {
       final state = await txn.query('business_state', where: 'id = 1');
       final owned = state.single['slots_owned']! as int;
+      if (owned >= 8) return SlotPurchaseResult.maxSlotsReached;
+      final companyRows = await txn.query(
+        'business_companies',
+        columns: const ['category'],
+      );
+      final ownedCategories = {
+        for (final row in companyRows) row['category']! as String,
+      };
+      final creatableCategories = BusinessCategory.values
+          .where(
+            (category) =>
+                category != BusinessCategory.holding &&
+                !ownedCategories.contains(category.name),
+          )
+          .length;
+      if (creatableCategories <= 3) {
+        return SlotPurchaseResult.minimumCategoriesRequired;
+      }
       final account = await txn.query(
         'bank_accounts',
         columns: const ['balance_minor'],
