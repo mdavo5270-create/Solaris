@@ -50,8 +50,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(WalletHomeScreen), findsOneWidget);
     expect(find.text('Compte Titres'), findsOneWidget);
-    expect(find.text('123,45 Lira'), findsOneWidget);
-    expect(find.text('999,99 Lira'), findsNothing);
+    expect(find.text('123,45 L'), findsOneWidget);
+    expect(find.text('999,99 L'), findsNothing);
     expect(find.text('Bourse'), findsNothing);
     expect(find.text('Compte'), findsNothing);
     expect(find.text('Marché'), findsNothing);

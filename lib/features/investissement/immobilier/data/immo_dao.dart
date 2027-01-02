@@ -342,7 +342,7 @@ class ImmoDao implements ImmoRepository {
         throw StateError('Horloge immobilière incohérente.');
       }
       final before = await _immoBalance(txn);
-      final now = await _settleRent(txn);
+      final now = await _settleRent(txn, profile: profile);
       final result = await action(txn, now);
       balanceChanged = before != await _immoBalance(txn);
       return result;
@@ -353,8 +353,11 @@ class ImmoDao implements ImmoRepository {
 
   /// Verse les loyers échus et renvoie l’heure à utiliser. Si l’horloge a
   /// reculé, rien n’est versé et la dernière heure connue est conservée.
-  Future<int> _settleRent(Transaction txn) async {
-    final profile = (await txn.query('immo_profile', where: 'id = 1')).single;
+  Future<int> _settleRent(
+    Transaction txn, {
+    Map<String, Object?>? profile,
+  }) async {
+    profile ??= (await txn.query('immo_profile', where: 'id = 1')).single;
     final lastSeen = profile['last_seen_at']! as int;
     final now = _clock().millisecondsSinceEpoch;
     if (now < lastSeen) return lastSeen;

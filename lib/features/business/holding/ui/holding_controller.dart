@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/engine/account_balance_events.dart';
+import '../rules/holding_config.dart';
 import '../data/holding_models.dart';
 import '../data/holding_repository.dart';
 
@@ -49,6 +50,24 @@ class HoldingController extends ChangeNotifier {
         (current.currentStage ?? 5) >= 5) {
       return;
     }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stage = current.currentStage ?? 0;
+    final stageEnds = current.stageEndsAtMs;
+    var nextDeadline = stageEnds;
+    if (stage == 0) {
+      final started = current.stageStartedAtMs;
+      if (started != null) {
+        final duration = HoldingConfig.stageDurationMs(0);
+        final nextAcquisition =
+            started +
+            (current.sealedTargetCount + 1) * duration / HoldingConfig.topCount;
+        final candidate = nextAcquisition.round();
+        if (stageEnds == null || candidate < stageEnds) {
+          nextDeadline = candidate;
+        }
+      }
+    }
+    if (nextDeadline == null || now < nextDeadline) return;
     try {
       await refresh();
     } catch (_) {

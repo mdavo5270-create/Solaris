@@ -216,7 +216,14 @@ abstract final class HoldingRules {
       final integer = roundUp
           ? (rounded + BigInt.from(99)) ~/ BigInt.from(100)
           : rounded ~/ BigInt.from(100);
-      return '${minor.isNegative ? '-' : ''}$integer $suffix';
+      if (integer != BigInt.zero) {
+        final hundredths = rounded % BigInt.from(100);
+        final tenth = hundredths ~/ BigInt.from(10);
+        final decimal = hundredths == BigInt.zero
+            ? ''
+            : ',${tenth == BigInt.zero ? '0' : tenth}';
+        return '${minor.isNegative ? '-' : ''}$integer$decimal $suffix';
+      }
     }
     final lira = amount ~/ BigInt.from(100);
     return '${minor.isNegative ? '-' : ''}$lira L';

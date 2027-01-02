@@ -59,7 +59,7 @@ class ConstructionController extends ChangeNotifier {
       return refund;
     } finally {
       busy = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -78,7 +78,7 @@ class ConstructionController extends ChangeNotifier {
       return result;
     } finally {
       busy = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 

@@ -57,7 +57,7 @@ void main() {
     await tester.pump();
     await settle();
     expect(find.text('Compte Crypto'), findsOneWidget);
-    expect(find.text('0,00 Lira'), findsOneWidget);
+    expect(find.text('0,00 L'), findsOneWidget);
     expect(find.text('‹'), findsNothing);
 
     await tap(find.text('Dépôt'));
@@ -114,7 +114,7 @@ void main() {
     await tap(find.text('Packs BERM'));
     await tap(find.text('Skin BERM 1'));
     expect(find.text('Achat hors-jeu indisponible'), findsOneWidget);
-    expect(find.textContaining('Lira'), findsNothing);
+    expect(find.textContaining('L'), findsNothing);
     expect(
       tester
           .widget<FilledButton>(

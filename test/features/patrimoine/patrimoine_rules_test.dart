@@ -45,7 +45,7 @@ void main() {
 
   test('les 10 catalogues contiennent 253 entrées valides', () {
     const counts = [70, 20, 18, 35, 18, 18, 20, 18, 18, 18];
-    // Sommes en Lira : détectent une faute de frappe sur un prix.
+    // Sommes en L : détectent une faute de frappe sur un prix.
     const totals = [
       64340000,
       738870000,

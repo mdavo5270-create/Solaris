@@ -134,7 +134,7 @@ void main() {
     await _settleConstructionLoad(tester);
 
     expect(find.text('Fonde ta société'), findsOneWidget);
-    expect(find.text('45 000,00 ₤'), findsOneWidget);
+    expect(find.text('45 000,00 L'), findsOneWidget);
     await tester.tap(find.text('Fonder une entreprise'));
     await tester.pumpAndSettle();
     expect(find.text('Construction de Joueur'), findsOneWidget);

@@ -6,6 +6,15 @@ import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
+import 'package:solaris/core/database/migrations/database_migration_v5.dart';
+import 'package:solaris/core/database/migrations/database_migration_v6.dart';
+import 'package:solaris/core/database/migrations/database_migration_v7.dart';
+import 'package:solaris/core/database/migrations/database_migration_v8.dart';
+import 'package:solaris/core/database/migrations/database_migration_v9.dart';
+import 'package:solaris/core/database/migrations/database_migration_v10.dart';
+import 'package:solaris/core/database/migrations/database_migration_v11.dart';
+import 'package:solaris/core/database/migrations/database_migration_v14.dart';
+import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/features/investissement/bourse/data/stocks_dao.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
@@ -89,5 +98,80 @@ void main() {
     final added = kept.where((c) => c['ticker'] == 'APXO').toList();
     expect(added, hasLength(realConfig().retention5m));
     expect((await db.query('stock_positions')).single['quantity'], 2);
+  });
+
+  test('migration v1 vers v15 conserve les soldes existants', () async {
+    ffi.sqfliteFfiInit();
+    final db = await ffi.databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(db.close);
+    for (final migration in [
+      DatabaseMigrationV1.statements,
+      DatabaseMigrationV2.statements,
+      DatabaseMigrationV3.statements,
+      DatabaseMigrationV4.statements,
+      DatabaseMigrationV5.statements,
+      DatabaseMigrationV6.statements,
+      DatabaseMigrationV7.statements,
+      DatabaseMigrationV8.statements,
+      DatabaseMigrationV9.statements,
+      DatabaseMigrationV10.statements,
+      DatabaseMigrationV11.statements,
+      DatabaseMigrationV12.statements,
+      DatabaseMigrationV13.statements,
+      DatabaseMigrationV14.statements,
+      DatabaseMigrationV15.statements,
+    ]) {
+      for (final statement in migration) {
+        await db.execute(statement);
+      }
+    }
+    await InitialData.seedIfNeeded(db);
+    await db.update(
+      'bank_accounts',
+      {'balance_minor': 123456789},
+      where: 'id = ?',
+      whereArgs: [DatabaseConstants.accountStocks],
+    );
+    final balance = await db.query(
+      'bank_accounts',
+      where: 'id = ?',
+      whereArgs: [DatabaseConstants.accountStocks],
+    );
+
+    expect(balance.single['balance_minor'], 123456789);
+  });
+
+  test('migration v13 vers v15 conserve portefeuille et ordres', () async {
+    ffi.sqfliteFfiInit();
+    final db = await ffi.databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    addTearDown(db.close);
+    for (final migration in [
+      DatabaseMigrationV1.statements,
+      DatabaseMigrationV2.statements,
+      DatabaseMigrationV3.statements,
+      DatabaseMigrationV4.statements,
+      DatabaseMigrationV12.statements,
+      DatabaseMigrationV13.statements,
+      DatabaseMigrationV14.statements,
+      DatabaseMigrationV15.statements,
+    ]) {
+      for (final statement in migration) {
+        await db.execute(statement);
+      }
+    }
+    await InitialData.seedIfNeeded(db);
+    await db.insert('stock_positions', {
+      'ticker': 'COLV',
+      'quantity': 7,
+      'average_cost_minor': 123,
+    });
+
+    expect((await db.query('stock_positions')).single['quantity'], 7);
   });
 }

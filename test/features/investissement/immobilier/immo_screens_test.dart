@@ -274,7 +274,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Dépôt'));
     await tester.pumpAndSettle();
     expect(find.text('Opération réussie'), findsOneWidget);
-    expect(find.textContaining('500,00 Lira'), findsOneWidget);
+    expect(find.textContaining('500,00 L'), findsOneWidget);
     await tester.tap(find.text('Retour à l’accueil'));
     await tester.pumpAndSettle();
 

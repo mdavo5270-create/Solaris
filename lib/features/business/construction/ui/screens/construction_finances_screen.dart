@@ -154,7 +154,7 @@ class ConstructionFinancesScreen extends StatelessWidget {
           ),
           const ConstructionSection('Entreprise'),
           ConstructionSecondaryButton(
-            label: 'Changer le nom · 250,00 ₤',
+            label: 'Changer le nom · 250,00 L',
             icon: Icons.edit_outlined,
             onPressed: () =>
                 Navigator.of(context).pushNamed('/rename').then((value) {

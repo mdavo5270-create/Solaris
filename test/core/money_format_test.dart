@@ -2,10 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/core/format/money_format.dart';
 
 void main() {
-  group('Lira amount formatting', () {
-    test('formats signed integer minor units with grouping and Lira', () {
-      expect(formatLira(123456789), '1 234 567,89 Lira');
-      expect(formatLira(-5), '−0,05 Lira');
+  group('L amount formatting', () {
+    test('formats signed integer minor units with grouping and L', () {
+      expect(formatLira(123456789), '1 234 567,89 L');
+      expect(formatLira(-5), '−0,05 L');
+    });
+
+    test('preserves exact amounts above 2^53', () {
+      final amount = BigInt.parse('9007199254740991');
+      expect(formatBigIntLira(amount), '90 071 992 547 409,91 L');
+      expect(parseLiraToMinor('90 071 992 547 409,91'), amount.toInt());
     });
 
     test(

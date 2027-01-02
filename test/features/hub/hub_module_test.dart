@@ -18,22 +18,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Compte courant'), findsOneWidget);
-      expect(find.text('1 234,56 Lira'), findsOneWidget);
+      expect(find.text('1 234,56 L'), findsOneWidget);
       expect(find.text('1234 5678 9012'), findsOneWidget);
       expect(find.text('Compte Titres'), findsOneWidget);
-      expect(find.text('200,00 Lira'), findsOneWidget);
+      expect(find.text('200,00 L'), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pumpAndSettle();
       expect(find.text('Compte Immobilier'), findsOneWidget);
-      expect(find.text('300,00 Lira'), findsOneWidget);
+      expect(find.text('300,00 L'), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, -400));
       await tester.pumpAndSettle();
       expect(find.text('Compte Crypto'), findsOneWidget);
-      expect(find.text('400,00 Lira'), findsOneWidget);
+      expect(find.text('400,00 L'), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, -350));
       await tester.pumpAndSettle();
       expect(find.text('Compte Business'), findsOneWidget);
-      expect(find.text('500,00 Lira'), findsOneWidget);
+      expect(find.text('500,00 L'), findsOneWidget);
       expect(find.text('Dépôt'), findsNothing);
       expect(find.text('Retrait'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -52,7 +52,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(accounts.readCount, 1);
-    expect(find.text('1 234,56 Lira'), findsOneWidget);
+    expect(find.text('1 234,56 L'), findsOneWidget);
 
     accounts.checkingBalanceMinor = 654321;
     await tester.pumpWidget(
@@ -64,7 +64,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(accounts.readCount, 2);
-    expect(find.text('6 543,21 Lira'), findsOneWidget);
+    expect(find.text('6 543,21 L'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

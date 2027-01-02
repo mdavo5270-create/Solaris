@@ -101,7 +101,7 @@ void main() {
     await tester.tap(find.text('Profil').last);
     await tester.pump();
     await tester.pump();
-    expect(find.text('350,00 Lira'), findsOneWidget);
+    expect(find.text('350,00 L'), findsOneWidget);
     expect(find.text('Solde'), findsOneWidget);
     expect(find.text('Crypto et NFT'), findsOneWidget);
     expect(store.readCount, 1);
@@ -126,8 +126,8 @@ void main() {
     expect(find.text('Collections'), findsAtLeastNWidgets(1));
     expect(find.text('Gains depuis le début'), findsOneWidget);
     expect(find.text('0 / 3'), findsOneWidget);
-    expect(find.text('+ 5,00 Lira'), findsOneWidget);
-    expect(find.text('−2,00 Lira'), findsOneWidget);
+    expect(find.text('+ 5,00 L'), findsOneWidget);
+    expect(find.text('−2,00 L'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byTooltip('Retour au profil'));

@@ -3,7 +3,7 @@ import 'package:solaris/features/investissement/bourse/rules/execution/brokerage
 import 'package:solaris/features/investissement/bourse/rules/pricing/stock_market_config.dart';
 
 void main() {
-  test('brokerage fee is one Lira plus 0.2 percent of the order', () {
+  test('brokerage fee is one L plus 0.2 percent of the order', () {
     const fees = BrokerageFees(config: StockMarketConfig());
 
     expect(fees.calculate(100000), 300);

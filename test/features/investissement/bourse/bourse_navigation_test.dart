@@ -98,7 +98,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('125,00 Lira'), findsOneWidget);
+    expect(find.text('125,00 L'), findsOneWidget);
     expect(find.byType(StockCandleSparkline), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -136,8 +136,8 @@ void main() {
     await tester.tap(find.text('TEST').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('MAX  162,50 Lira'), findsOneWidget);
-    expect(find.text('MIN  98,00 Lira'), findsOneWidget);
+    expect(find.text('MAX  162,50 L'), findsOneWidget);
+    expect(find.text('MIN  98,00 L'), findsOneWidget);
     expect(api.requestedResolutions, hasLength(3));
     expect(
       api.requestedResolutions,
@@ -184,7 +184,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('MAX  162,50 Lira'), findsOneWidget);
+    expect(find.text('MAX  162,50 L'), findsOneWidget);
 
     await tester.tap(find.text('1M'));
     await tester.pumpAndSettle();
@@ -194,8 +194,8 @@ void main() {
     );
     expect(chart.candles, hasLength(30));
     expect(chart.candles.first.bucketStartTick, 5);
-    expect(find.text('MAX  200,34 Lira'), findsOneWidget);
-    expect(find.text('MIN  100,05 Lira'), findsOneWidget);
+    expect(find.text('MAX  200,34 L'), findsOneWidget);
+    expect(find.text('MIN  100,05 L'), findsOneWidget);
     expect(api.requestedResolutions.take(2), [
       CandleResolution.fiveMinutes,
       CandleResolution.fiveMinutes,
@@ -341,10 +341,10 @@ void main() {
     final chart = find.byType(PriceCandleChart);
     await tester.tapAt(tester.getTopLeft(chart) + const Offset(16, 100));
     await tester.pump();
-    expect(find.text('Ouverture 120,00 Lira'), findsOneWidget);
-    expect(find.text('Plus haut 130,00 Lira'), findsOneWidget);
-    expect(find.text('Plus bas 110,00 Lira'), findsOneWidget);
-    expect(find.text('Clôture 125,00 Lira'), findsOneWidget);
+    expect(find.text('Ouverture 120,00 L'), findsOneWidget);
+    expect(find.text('Plus haut 130,00 L'), findsOneWidget);
+    expect(find.text('Plus bas 110,00 L'), findsOneWidget);
+    expect(find.text('Clôture 125,00 L'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

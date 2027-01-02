@@ -19,10 +19,21 @@ class CryptoController extends ChangeNotifier {
   bool _disposed = false;
   bool _refreshing = false;
 
-  Future<void> start() async {
+  Future<void> start({bool active = true}) async {
     await refresh();
     if (_disposed) return;
-    _timer ??= Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+    setActive(active);
+  }
+
+  void setActive(bool active) {
+    if (active) {
+      if (_timer == null || !_timer!.isActive) {
+        _timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+      }
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 
   Future<void> refresh({bool publishMarketUpdate = true}) async {

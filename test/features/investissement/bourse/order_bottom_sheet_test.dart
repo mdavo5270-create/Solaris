@@ -71,7 +71,7 @@ void main() {
 
     await tester.tap(find.text('Montant'));
     await tester.pump();
-    await tester.tap(find.text('MAX · 1 000,00 Lira'));
+    await tester.tap(find.text('MAX · 1 000,00 L'));
     await tester.pump();
 
     expect(

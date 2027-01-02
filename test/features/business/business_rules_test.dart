@@ -3,7 +3,7 @@ import 'package:solaris/features/business/rules/business_config.dart';
 import 'package:solaris/features/business/rules/business_rules.dart';
 
 void main() {
-  test('emplacements : 1 000 Lira puis +30 % à chaque achat', () {
+  test('emplacements : 1 000 L puis +30 % à chaque achat', () {
     expect(
       [
         for (var owned = 3; owned <= 8; owned++)

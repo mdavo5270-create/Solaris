@@ -294,13 +294,20 @@ void main() {
     expect(hourly, BigInt.from(4_000_000));
   });
 
+  test('abrège avec une décimale lisible', () {
+    expect(
+      HoldingRules.abbreviatedLira(BigInt.from(190_000_000_000)),
+      '1,9 Md L',
+    );
+  });
+
   test('abrège les seuils vers le haut et formate la valeur entière', () {
     expect(
       HoldingRules.abbreviatedLira(
         BigInt.from(44_030_992_500_000),
         roundUp: true,
       ),
-      '441 Md L',
+      '441,3 Md L',
     );
     expect(HoldingRules.exactLira(BigInt.parse('100000000')), '1 000 000,00 L');
   });

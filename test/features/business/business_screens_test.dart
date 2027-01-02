@@ -84,7 +84,7 @@ void main() {
   testWidgets('accueil : recto, puis verso, puis recto', (tester) async {
     await open(tester);
     expect(find.text('Compte Business'), findsOneWidget);
-    expect(find.text('0,00 Lira'), findsOneWidget);
+    expect(find.text('0,00 L'), findsOneWidget);
     expect(find.text('Compte ** 9012'), findsOneWidget);
     expect(find.text('Emplacements 0 / 3'), findsOneWidget);
     expect(
@@ -93,13 +93,13 @@ void main() {
     );
 
     await tap(tester, find.byTooltip('Voir le revenu'));
-    expect(find.text('0,00 Lira / h'), findsOneWidget);
+    expect(find.text('0,00 L / h'), findsOneWidget);
     expect(find.text('1234 5678 9012'), findsOneWidget);
     expect(find.byTooltip('Services'), findsNothing);
 
     await tap(tester, find.byTooltip('Retourner la carte'));
     expect(find.text('Compte ** 9012'), findsOneWidget);
-    expect(find.text('0,00 Lira / h'), findsNothing);
+    expect(find.text('0,00 L / h'), findsNothing);
   });
 
   testWidgets('services, emplacements, fondation et fusions', (tester) async {
@@ -117,15 +117,15 @@ void main() {
 
     await tap(tester, find.text('Emplacements commerciaux'));
     expect(find.text('Emplacements possédés : 3'), findsOneWidget);
-    expect(find.text('1 000,00 Lira'), findsOneWidget);
+    expect(find.text('1 000,00 L'), findsOneWidget);
     await tap(tester, find.text('Acheter'));
-    expect(find.textContaining('il manque 1 000,00 Lira'), findsOneWidget);
+    expect(find.textContaining('il manque 1 000,00 L'), findsOneWidget);
     expect(store.slots, 3);
     store.balance = 100000;
     await controller.refresh();
     await tap(tester, find.text('Acheter'));
     expect(find.text('Emplacements possédés : 4'), findsOneWidget);
-    expect(find.text('1 300,00 Lira'), findsOneWidget);
+    expect(find.text('1 300,00 L'), findsOneWidget);
     await tap(tester, find.byTooltip('Retour'));
 
     await tap(tester, find.text('Fonder une entreprise'));
@@ -197,7 +197,7 @@ void main() {
     await tester.tap(find.text('Business').last);
     await tester.pump();
     await tester.pump();
-    expect(find.text('42,00 Lira'), findsOneWidget);
+    expect(find.text('42,00 L'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

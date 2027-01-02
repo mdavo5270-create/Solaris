@@ -62,6 +62,18 @@ class CryptoService implements CryptoApi {
     }
     _periodKey = nextPeriod;
     final market = await dao.market();
+    final profileRows = await dao.db.query(
+      'game_profile',
+      columns: const ['world_seed'],
+      where: 'id = 1',
+      limit: 1,
+    );
+    final profileSeed = profileRows.isEmpty
+        ? null
+        : profileRows.single['world_seed'] as int?;
+    final worldSeed = seed == 20261223 && profileSeed != null
+        ? profileSeed
+        : seed;
     if (await dao.catalogVersion() < 2) {
       final positions = await dao.positions();
       for (final asset in catalog.assets) {
@@ -84,6 +96,12 @@ class CryptoService implements CryptoApi {
     _clockRollback = clockRollback;
     if (clockRollback) return;
 
+    final unchanged = catalog.assets.every((asset) {
+      final row = market[asset.symbol];
+      return row != null && row.hour == hour && row.step == step;
+    });
+    if (unchanged) return;
+
     final batchRows = <Map<String, Object>>[];
 
     for (final asset in catalog.assets) {
@@ -91,11 +109,12 @@ class CryptoService implements CryptoApi {
       if (row != null) {
         if (hour == row.hour && step == row.step) continue;
       }
-      final engine = CryptoPriceEngine(row?.seed ?? seed);
+      final engine = CryptoPriceEngine(row?.seed ?? worldSeed);
       var cursor = row?.hour ?? hour - historyDays * 24;
       var open = row?.hourOpenMinor ?? asset.priceMinor;
       final daily = <int, Candle>{};
       for (; cursor < hour; cursor++) {
+        if (cursor % 24 == 0) await Future<void>.delayed(Duration.zero);
         // Old daily history only needs hourly closes; keep full intrahour
         // candles for the retained hourly window.
         final candle = engine.candle(
@@ -245,12 +264,22 @@ class CryptoService implements CryptoApi {
     int amount,
     String kind,
   ) async {
+    if (amount < 100) {
+      return const CryptoResult.failed(CryptoFailure.invalidAmount);
+    }
     final result = await _repository.transaction((dao) async {
       final check = _validator.funds(amount, await dao.balance(from));
       if (!check.isSuccess) return check;
       await dao.addToBalance(from, -amount);
       await dao.addToBalance(to, amount);
       await dao.record(kind: kind, totalMinor: amount, at: _ms);
+      await dao.db.insert('bank_transfers', {
+        'from_account_id': from,
+        'to_account_id': to,
+        'amount_minor': amount,
+        'kind': kind,
+        'created_at': _ms,
+      });
       return check;
     });
     if (result.isSuccess) {

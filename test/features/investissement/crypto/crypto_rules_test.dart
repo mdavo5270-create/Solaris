@@ -477,7 +477,7 @@ void main() {
     });
 
     test('montants et quantités sans double', () {
-      expect(lira(2740000), '27 400,00 Lira');
+      expect(lira(2740000), '27 400,00 L');
       expect(parseDecimal('12,5', 2), 1250);
       expect(parseDecimal('1.005', 2), isNull);
       expect(parseDecimal('abc', 2), isNull);

@@ -96,7 +96,7 @@ void main() {
       ),
     );
     expect(find.textContaining('Écart :'), findsOneWidget);
-    expect(find.textContaining('Lira'), findsNWidgets(10));
+    expect(find.textContaining('L'), findsNWidgets(10));
   });
 
   testWidgets('ticket : un achat limite est transmis', (tester) async {

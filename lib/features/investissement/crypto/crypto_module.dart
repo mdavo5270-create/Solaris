@@ -43,8 +43,11 @@ class _CryptoModuleState extends State<CryptoModule> {
   @override
   void didUpdateWidget(covariant CryptoModule oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final controller = _controller;
+    if (controller != null) {
+      controller.setActive(widget.active);
+    }
     if (!oldWidget.active && widget.active) {
-      final controller = _controller;
       if (controller != null) _refreshOnActivate(controller);
     }
   }
@@ -66,7 +69,7 @@ class _CryptoModuleState extends State<CryptoModule> {
           repository: CryptoRepositoryImpl(),
         ),
       );
-      await controller.start();
+      await controller.start(active: widget.active);
       if (!mounted) {
         if (widget.controller == null) controller.dispose();
         return;

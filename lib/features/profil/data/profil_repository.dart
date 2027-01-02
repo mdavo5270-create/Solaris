@@ -54,7 +54,7 @@ class ProfilRepository implements ProfilStore {
   Future<ProfilSnapshot> read() async {
     final catalog = await _catalogData;
     final db = await _databaseProvider();
-    return _read(db, catalog);
+    return db.transaction((txn) => _read(txn, catalog));
   }
 
   Future<ProfilSnapshot> _read(
@@ -576,7 +576,7 @@ class ProfilRepository implements ProfilStore {
       ProfilGain(
         label: 'Ressources précieuses',
         amountMinor: BigInt.zero,
-        currencySymbol: '₤',
+        currencySymbol: 'L',
         note: 'Bientôt disponible',
       ),
     ];

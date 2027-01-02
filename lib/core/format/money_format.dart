@@ -15,7 +15,7 @@ String formatBigIntLira(BigInt minor) {
     grouped.write(digits[index]);
   }
   final sign = minor < BigInt.zero ? '−' : '';
-  return '$sign$grouped,$fraction Lira';
+  return '$sign$grouped,$fraction L';
 }
 
 String formatPercent(int scaledPercent, {int decimalPlaces = 2}) {
