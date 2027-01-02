@@ -6,6 +6,8 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/account_dao.dart';
 import '../../../../core/database/database_constants.dart';
 import '../../../../core/engine/account_balance_events.dart';
+import '../../../profil/taxes/application/tax_service.dart';
+import '../../../profil/taxes/rules/tax_rules.dart';
 import '../catalog/property_definition.dart';
 import '../contracts/immo_models.dart';
 import '../contracts/immo_repository.dart';
@@ -228,7 +230,7 @@ class ImmoDao implements ImmoRepository {
     final creditedProfitMinor = await _creditEarnings(txn, profitMinor.toInt());
     final actualCreditMinor = principalMinor + creditedProfitMinor;
     await _credit(txn, actualCreditMinor);
-    await _journal(
+    final ledgerId = await _journal(
       txn,
       propertyId,
       'sell',
@@ -236,6 +238,14 @@ class ImmoDao implements ImmoRepository {
       now,
       creditedMinor: actualCreditMinor,
       cappedMinor: profitMinor.toInt() - creditedProfitMinor,
+    );
+    await TaxService.recordTaxableEvent(
+      txn,
+      source: TaxSource.realEstate,
+      reference: 'property-ledger:$ledgerId',
+      description: 'Plus-value immobilière réalisée sur $propertyId',
+      amountMinor: creditedProfitMinor,
+      atMs: now,
     );
     return ImmoResult.done;
   });
@@ -380,7 +390,7 @@ class ImmoDao implements ImmoRepository {
       final rent = monthlyRentMinor(item.valueMinor, bonusBps: bonus);
       final amount = rent * accrual.periods;
       final credited = await _creditEarnings(txn, amount);
-      await txn.insert('rent_ledger', {
+      final rentLedgerId = await txn.insert('rent_ledger', {
         'property_id': id,
         'periods': accrual.periods,
         'rent_per_period_minor': rent,
@@ -388,6 +398,14 @@ class ImmoDao implements ImmoRepository {
         'capped_minor': amount - credited,
         'paid_at': now,
       });
+      await TaxService.recordTaxableEvent(
+        txn,
+        source: TaxSource.realEstate,
+        reference: 'rent-ledger:$rentLedgerId',
+        description: 'Loyer encaissé pour le bien $id',
+        amountMinor: credited,
+        atMs: now,
+      );
       await txn.update(
         'owned_properties',
         {'rent_anchor_at': accrual.anchorMs},
@@ -460,7 +478,7 @@ class ImmoDao implements ImmoRepository {
     return rows.single['balance_minor']! as int;
   }
 
-  Future<void> _journal(
+  Future<int> _journal(
     Transaction txn,
     String propertyId,
     String kind,

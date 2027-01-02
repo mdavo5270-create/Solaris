@@ -8,6 +8,7 @@ import '../../core/widgets/mobile_page_frame.dart';
 import 'construction/data/construction_repository.dart';
 import 'construction/ui/construction_module.dart';
 import 'data/business_repository.dart';
+import 'bank/bank_screen.dart';
 import 'holding/ui/holding_module.dart';
 import 'ui/business_controller.dart';
 import 'ui/screens/business_found_screen.dart';
@@ -116,11 +117,13 @@ class _BusinessModuleState extends State<BusinessModule> {
                 builder: (_) => BusinessHomeScreen(
                   controller: _controller,
                   onOpenConstruction: openConstruction,
+                  onOpenBank: openBank,
                   onOpenHolding: openHolding,
                   onOpenFounder: () => _navigator.currentState?.push(
                     MaterialPageRoute<void>(
                       builder: (_) => BusinessFoundScreen(
                         onOpenConstruction: openConstruction,
+                        onOpenBank: openBank,
                       ),
                     ),
                   ),
@@ -143,5 +146,15 @@ class _BusinessModuleState extends State<BusinessModule> {
         ),
       ),
     );
+  }
+
+  void openBank() {
+    _navigator.currentState
+        ?.push(
+          MaterialPageRoute<void>(
+            builder: (_) => BankScreen(onChanged: _controller.refresh),
+          ),
+        )
+        .then((_) => _controller.refresh());
   }
 }

@@ -580,11 +580,37 @@ class ProfilRepository implements ProfilStore {
         note: 'Bientôt disponible',
       ),
     ];
+    final taxEvents = await db.query(
+      'taxable_income_events',
+      columns: const ['tax_due_minor'],
+    );
+    final taxAllocations = await db.query(
+      'tax_payment_allocations',
+      columns: const ['amount_minor'],
+    );
+    final taxPayments = await db.query(
+      'tax_payments',
+      columns: const ['amount_minor'],
+    );
+    final totalTaxDue = taxEvents.fold(
+      BigInt.zero,
+      (total, row) => total + BigInt.from(row['tax_due_minor']! as int),
+    );
+    final totalTaxAllocated = taxAllocations.fold(
+      BigInt.zero,
+      (total, row) => total + BigInt.from(row['amount_minor']! as int),
+    );
+    final totalTaxPaid = taxPayments.fold(
+      BigInt.zero,
+      (total, row) => total + BigInt.from(row['amount_minor']! as int),
+    );
     return ProfilSnapshot(
       playerName: profileRows.single['player_name']! as String,
       netWorthLines: List.unmodifiable(netWorth),
       statistics: List.unmodifiable(statistics),
       gains: List.unmodifiable(gains),
+      taxesPaidMinor: totalTaxPaid,
+      taxesDueMinor: totalTaxDue - totalTaxAllocated,
     );
   }
 

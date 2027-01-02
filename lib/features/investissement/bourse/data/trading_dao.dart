@@ -13,6 +13,7 @@ import '../rules/market/order_book.dart';
 import '../rules/orders/order_rules.dart';
 import '../rules/pricing/stock_market_config.dart';
 import 'market_session.dart';
+import '../../../profil/taxes/application/tax_service.dart';
 
 class TradingDao implements TradingApi {
   TradingDao({
@@ -251,6 +252,16 @@ class TradingDao implements TradingApi {
     final batch = txn.batch();
     session.persist(batch, now);
     await batch.commit(noResult: true);
+    for (final event in session.taxableEvents) {
+      await TaxService.recordTaxableEvent(
+        txn,
+        source: event.source,
+        reference: event.reference,
+        description: event.description,
+        amountMinor: event.amountMinor,
+        atMs: event.atMs,
+      );
+    }
     return result;
   });
 

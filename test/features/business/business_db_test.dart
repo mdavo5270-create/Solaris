@@ -1,11 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
+import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v12.dart';
+import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
+import 'package:solaris/core/database/migrations/database_migration_v16.dart';
+import 'package:solaris/core/database/migrations/database_migration_v17.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
+import 'package:solaris/core/database/migrations/database_migration_v3.dart';
+import 'package:solaris/core/database/migrations/database_migration_v4.dart';
+import 'package:solaris/core/database/migrations/database_migration_v5.dart';
+import 'package:solaris/core/database/migrations/database_migration_v6.dart';
+import 'package:solaris/core/database/migrations/database_migration_v7.dart';
+import 'package:solaris/core/database/migrations/database_migration_v8.dart';
+import 'package:solaris/core/database/migrations/database_migration_v9.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/business/data/business_repository.dart';
 import 'package:solaris/features/business/data/models/business_models.dart';
@@ -33,11 +44,21 @@ void main() {
     );
     await run(db, DatabaseMigrationV1.statements);
     await run(db, DatabaseMigrationV2.statements);
-    await InitialData.seedIfNeeded(db);
+    await run(db, DatabaseMigrationV3.statements);
+    await run(db, DatabaseMigrationV4.statements);
+    await run(db, DatabaseMigrationV5.statements);
+    await run(db, DatabaseMigrationV6.statements);
+    await run(db, DatabaseMigrationV7.statements);
+    await run(db, DatabaseMigrationV8.statements);
+    await run(db, DatabaseMigrationV9.statements);
+    await run(db, DatabaseMigrationV10.statements);
     await run(db, DatabaseMigrationV11.statements);
     await run(db, DatabaseMigrationV12.statements);
+    await run(db, DatabaseMigrationV13.statements);
     await run(db, DatabaseMigrationV14.statements);
     await run(db, DatabaseMigrationV15.statements);
+    await run(db, DatabaseMigrationV16.statements);
+    await run(db, DatabaseMigrationV17.statements);
     await InitialData.seedIfNeeded(db);
     repository = BusinessRepository(databaseProvider: () async => db);
   });
@@ -45,7 +66,7 @@ void main() {
   tearDown(() => db.close());
 
   test('acc_business : solde 0 et numéro unique à 12 chiffres', () async {
-    expect(DatabaseConstants.dbVersion, 16);
+    expect(DatabaseConstants.dbVersion, 17);
     final data = await repository.read();
     expect(data.balanceMinor, 0);
     expect(data.slotsOwned, 3);
@@ -69,6 +90,14 @@ void main() {
     addTearDown(fresh.close);
     await run(fresh, DatabaseMigrationV1.statements);
     await run(fresh, DatabaseMigrationV2.statements);
+    await run(fresh, DatabaseMigrationV3.statements);
+    await run(fresh, DatabaseMigrationV4.statements);
+    await run(fresh, DatabaseMigrationV5.statements);
+    await run(fresh, DatabaseMigrationV6.statements);
+    await run(fresh, DatabaseMigrationV7.statements);
+    await run(fresh, DatabaseMigrationV8.statements);
+    await run(fresh, DatabaseMigrationV9.statements);
+    await run(fresh, DatabaseMigrationV10.statements);
     await InitialData.seedIfNeeded(fresh);
     // Une base en version 10 n’a pas encore le Compte Business.
     await fresh.delete(
@@ -79,8 +108,11 @@ void main() {
     final before = await fresh.query('bank_accounts', orderBy: 'id');
     await run(fresh, DatabaseMigrationV11.statements);
     await run(fresh, DatabaseMigrationV12.statements);
+    await run(fresh, DatabaseMigrationV13.statements);
     await run(fresh, DatabaseMigrationV14.statements);
     await run(fresh, DatabaseMigrationV15.statements);
+    await run(fresh, DatabaseMigrationV16.statements);
+    await run(fresh, DatabaseMigrationV17.statements);
     await InitialData.seedIfNeeded(fresh);
     final after = await fresh.query('bank_accounts', orderBy: 'id');
     expect(others(after).toList(), others(before).toList());
@@ -137,6 +169,7 @@ void main() {
         'boutique',
         'transport',
         'technologie',
+        'agriculture',
       ]) {
         await db.insert('business_companies', {
           'id': 'company-$index',

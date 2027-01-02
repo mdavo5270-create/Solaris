@@ -124,12 +124,16 @@ void main() {
     expect(find.text('Possessions'), findsOneWidget);
     expect(find.text('Véhicules'), findsOneWidget);
     expect(find.text('Collections'), findsAtLeastNWidgets(1));
-    expect(find.text('Gains depuis le début'), findsOneWidget);
     expect(find.text('0 / 3'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pump();
+    expect(find.text('Gains depuis le début'), findsOneWidget);
     expect(find.text('+ 5,00 L'), findsOneWidget);
     expect(find.text('−2,00 L'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    await tester.drag(find.byType(ListView).last, const Offset(0, 500));
+    await tester.pump();
     await tester.tap(find.byTooltip('Retour au profil'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();

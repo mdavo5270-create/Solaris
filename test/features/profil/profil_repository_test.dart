@@ -3,7 +3,11 @@ import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
+import 'package:solaris/core/database/migrations/database_migration_v4.dart';
 import 'package:solaris/core/database/migrations/database_migration_v5.dart';
+import 'package:solaris/core/database/migrations/database_migration_v6.dart';
+import 'package:solaris/core/database/migrations/database_migration_v7.dart';
+import 'package:solaris/core/database/migrations/database_migration_v8.dart';
 import 'package:solaris/core/database/migrations/database_migration_v9.dart';
 import 'package:solaris/core/database/migrations/database_migration_v10.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
@@ -11,6 +15,8 @@ import 'package:solaris/core/database/migrations/database_migration_v12.dart';
 import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
+import 'package:solaris/core/database/migrations/database_migration_v16.dart';
+import 'package:solaris/core/database/migrations/database_migration_v17.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_definition.dart';
@@ -132,7 +138,11 @@ void main() {
       DatabaseMigrationV1.statements,
       DatabaseMigrationV2.statements,
       DatabaseMigrationV3.statements,
+      DatabaseMigrationV4.statements,
       DatabaseMigrationV5.statements,
+      DatabaseMigrationV6.statements,
+      DatabaseMigrationV7.statements,
+      DatabaseMigrationV8.statements,
       DatabaseMigrationV9.statements,
       DatabaseMigrationV10.statements,
       DatabaseMigrationV11.statements,
@@ -140,6 +150,8 @@ void main() {
       DatabaseMigrationV13.statements,
       DatabaseMigrationV14.statements,
       DatabaseMigrationV15.statements,
+      DatabaseMigrationV16.statements,
+      DatabaseMigrationV17.statements,
     ]) {
       for (final statement in migration) {
         await db.execute(statement);

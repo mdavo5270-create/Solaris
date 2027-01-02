@@ -17,6 +17,7 @@ import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/core/database/migrations/database_migration_v16.dart';
+import 'package:solaris/core/database/migrations/database_migration_v17.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
@@ -70,6 +71,7 @@ void main() {
       DatabaseMigrationV14.statements,
       DatabaseMigrationV15.statements,
       DatabaseMigrationV16.statements,
+      DatabaseMigrationV17.statements,
     ]) {
       await run(db, migration);
     }

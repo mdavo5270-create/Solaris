@@ -93,17 +93,22 @@ class ProfilGain {
 }
 
 class ProfilSnapshot {
-  const ProfilSnapshot({
+  ProfilSnapshot({
     required this.playerName,
     required this.netWorthLines,
     required this.statistics,
     required this.gains,
-  });
+    BigInt? taxesPaidMinor,
+    BigInt? taxesDueMinor,
+  }) : taxesPaidMinor = taxesPaidMinor ?? BigInt.zero,
+       taxesDueMinor = taxesDueMinor ?? BigInt.zero;
 
   final String playerName;
   final List<ProfilValueLine> netWorthLines;
   final List<ProfilStatistic> statistics;
   final List<ProfilGain> gains;
+  final BigInt taxesPaidMinor;
+  final BigInt taxesDueMinor;
 
   BigInt get totalFortuneMinor => netWorthLines.fold(
     BigInt.zero,

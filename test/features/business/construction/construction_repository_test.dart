@@ -3,6 +3,7 @@ import 'package:solaris/core/database/database_constants.dart';
 import 'package:solaris/core/database/migrations/database_migration_v1.dart';
 import 'package:solaris/core/database/migrations/database_migration_v11.dart';
 import 'package:solaris/core/database/migrations/database_migration_v12.dart';
+import 'package:solaris/core/database/migrations/database_migration_v17.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/business/construction/data/construction_catalog_loader.dart';
@@ -58,6 +59,7 @@ void main() {
     await InitialData.seedIfNeeded(db);
     await run(DatabaseMigrationV11.statements);
     await run(DatabaseMigrationV12.statements);
+    await run(DatabaseMigrationV17.statements);
     await InitialData.seedIfNeeded(db);
     repository = ConstructionRepository(
       catalog: catalog,
@@ -146,6 +148,12 @@ void main() {
     expect(snapshot.deliveredJobs, 1);
     expect(snapshot.averageProfitPerHourMinor, 1800000);
     expect(snapshot.jobs.single.sold, isTrue);
+    final taxEvents = await db.query(
+      'taxable_income_events',
+      where: 'source = ?',
+      whereArgs: ['construction'],
+    );
+    expect(taxEvents.single['amount_minor'], 5400000);
 
     final ledger = await db.query('construction_ledger', orderBy: 'id');
     expect(ledger.map((row) => row['event_type']).toList(), [

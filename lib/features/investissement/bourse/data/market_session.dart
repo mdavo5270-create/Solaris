@@ -13,6 +13,7 @@ import '../rules/market/market_session.dart';
 import '../rules/market/order_book.dart';
 import '../rules/orders/order_rules.dart';
 import '../rules/pricing/stock_market_config.dart';
+import '../../../profil/taxes/rules/tax_rules.dart';
 
 class Holding {
   Holding(this.quantity, this.averageCostMinor, {this.stored = true});
@@ -242,6 +243,16 @@ class MarketSession {
   final Set<String> _initialHoldings;
   final _touchedHoldings = <String>{};
   final ledger = <Map<String, Object?>>[];
+  final taxableEvents =
+      <
+        ({
+          TaxSource source,
+          String reference,
+          String description,
+          int amountMinor,
+          int atMs,
+        })
+      >[];
 
   StockMarketConfig get config => engine.config;
 
@@ -432,6 +443,15 @@ class MarketSession {
       creditedMinor: credited,
       cappedMinor: cappedProfit,
     );
+    if (creditedProfit > 0) {
+      taxableEvents.add((
+        source: TaxSource.stocks,
+        reference: 'stock-sale:$ticker:$atMs:${ledger.length}',
+        description: 'Plus-value nette réalisée sur $ticker',
+        amountMinor: creditedProfit,
+        atMs: atMs,
+      ));
+    }
     _progress(order, quantity, gross, fees, atMs);
     return OrderResult.filled;
   }

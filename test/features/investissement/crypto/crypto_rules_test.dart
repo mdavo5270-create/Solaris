@@ -259,7 +259,21 @@ void main() {
       );
       final before = s.cryptoMinor;
       final sale = h.service.previewSell(lock, order.units);
+      await h.db.update(
+        'crypto_positions',
+        {'cost_minor': 1},
+        where: 'symbol = ?',
+        whereArgs: ['ETH'],
+      );
       expect((await h.service.sell(lock, order.units)).isSuccess, isTrue);
+      expect(
+        await h.db.query(
+          'taxable_income_events',
+          where: 'source = ?',
+          whereArgs: ['crypto'],
+        ),
+        isNotEmpty,
+      );
       s = await h.service.snapshot();
       expect(s.cryptoMinor, before + sale.totalMinor);
       expect(s.quote('ETH').heldUnits, 0);

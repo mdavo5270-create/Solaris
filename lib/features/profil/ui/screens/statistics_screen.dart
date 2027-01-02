@@ -48,6 +48,25 @@ class StatisticsScreen extends StatelessWidget {
                   ),
                 ),
               ],
+              const ProfilSectionTitle('Impôts'),
+              ProfilPanel(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Column(
+                  children: [
+                    _TaxRow(
+                      label: 'Impôts à payer',
+                      amountMinor: snapshot.taxesDueMinor,
+                    ),
+                    _TaxRow(
+                      label: 'Impôts déjà payés',
+                      amountMinor: snapshot.taxesPaidMinor,
+                    ),
+                  ],
+                ),
+              ),
               const ProfilSectionTitle('Gains depuis le début'),
               ProfilPanel(
                 gradient: const LinearGradient(
@@ -77,6 +96,32 @@ class StatisticsScreen extends StatelessWidget {
           ),
         );
       },
+    ),
+  );
+}
+
+class _TaxRow extends StatelessWidget {
+  const _TaxRow({required this.label, required this.amountMinor});
+
+  final String label;
+  final BigInt amountMinor;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: const TextStyle(color: Colors.white)),
+        ),
+        Text(
+          formatBigIntLira(amountMinor),
+          style: const TextStyle(
+            color: ProfilPalette.gold,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
     ),
   );
 }

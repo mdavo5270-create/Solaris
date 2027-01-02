@@ -5,6 +5,7 @@ import 'package:solaris/core/database/migrations/database_migration_v1.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v8.dart';
+import 'package:solaris/core/database/migrations/database_migration_v17.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/investissement/crypto/application/crypto_service.dart';
 import 'package:solaris/features/investissement/crypto/catalog/crypto_catalog_loader.dart';
@@ -53,6 +54,7 @@ Future<Harness> openHarness({
         await _runMigration(db, DatabaseMigrationV2.statements);
         await _runMigration(db, DatabaseMigrationV3.statements);
         await _runMigration(db, DatabaseMigrationV8.statements);
+        await _runMigration(db, DatabaseMigrationV17.statements);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 1) {
@@ -66,6 +68,7 @@ Future<Harness> openHarness({
         }
         if (oldVersion < 8) {
           await _runMigration(db, DatabaseMigrationV8.statements);
+          await _runMigration(db, DatabaseMigrationV17.statements);
         }
       },
     ),

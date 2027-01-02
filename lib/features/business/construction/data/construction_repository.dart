@@ -3,6 +3,8 @@ import 'package:sqflite/sqflite.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_constants.dart';
 import '../../../../core/engine/account_balance_events.dart';
+import '../../../profil/taxes/application/tax_service.dart';
+import '../../../profil/taxes/rules/tax_rules.dart';
 import 'models/construction_models.dart';
 import '../rules/construction_rules.dart';
 
@@ -419,6 +421,14 @@ class ConstructionRepository implements ConstructionStore {
       await txn.rawUpdate(
         'UPDATE construction_companies SET capitalization_minor = capitalization_minor + ? WHERE id = 1',
         [job['profit_minor']! as int],
+      );
+      await TaxService.recordTaxableEvent(
+        txn,
+        source: TaxSource.construction,
+        reference: 'construction-job:$jobId',
+        description: 'Bénéfice réalisé à la vente du chantier $jobId',
+        amountMinor: job['profit_minor']! as int,
+        atMs: nowMs,
       );
       return ConstructionOperationResult.success;
     });

@@ -2,6 +2,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/engine/account_balance_events.dart';
 import '../../../../core/database/database_constants.dart';
+import '../../../profil/taxes/application/tax_service.dart';
+import '../../../profil/taxes/rules/tax_rules.dart';
 import '../catalog/crypto_definition.dart';
 import '../contracts/crypto_api.dart';
 import '../contracts/crypto_repository.dart';
@@ -512,7 +514,7 @@ class CryptoService implements CryptoApi {
         position!.units - units,
         _calc.remainingCost(position.costMinor, position.units, units),
       );
-      await dao.record(
+      final ledgerId = await dao.record(
         kind: 'sell',
         ref: lock.symbol,
         units: units,
@@ -520,6 +522,23 @@ class CryptoService implements CryptoApi {
         feesMinor: order.feesMinor,
         totalMinor: order.totalMinor,
         at: _ms,
+      );
+      final remainingCost = _calc.remainingCost(
+        position.costMinor,
+        position.units,
+        units,
+      );
+      final disposedCost = position.costMinor - remainingCost;
+      final realizedGain = order.totalMinor > disposedCost
+          ? order.totalMinor - disposedCost
+          : 0;
+      await TaxService.recordTaxableEvent(
+        dao.db,
+        source: TaxSource.crypto,
+        reference: 'crypto-ledger:$ledgerId',
+        description: 'Plus-value réalisée sur ${lock.symbol}',
+        amountMinor: realizedGain,
+        atMs: _ms,
       );
       return check;
     });
@@ -572,13 +591,30 @@ class CryptoService implements CryptoApi {
       );
       await dao.setAvailable(symbol, market.availableUnits + units);
       await dao.addCollectible(id, item.kind.name, equivalentMinor, _ms);
-      await dao.record(
+      final ledgerId = await dao.record(
         kind: item.kind.name,
         ref: id,
         units: units,
         priceMinor: market.priceMinor,
         totalMinor: equivalentMinor,
         at: _ms,
+      );
+      final remainingCost = _calc.remainingCost(
+        position.costMinor,
+        heldUnits,
+        units,
+      );
+      final disposedCost = position.costMinor - remainingCost;
+      final realizedGain = equivalentMinor > disposedCost
+          ? equivalentMinor - disposedCost
+          : 0;
+      await TaxService.recordTaxableEvent(
+        dao.db,
+        source: TaxSource.crypto,
+        reference: 'crypto-ledger:$ledgerId',
+        description: 'Plus-value réalisée à l’acquisition du NFT ${item.name}',
+        amountMinor: realizedGain,
+        atMs: _ms,
       );
       return check;
     });

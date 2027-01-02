@@ -13,6 +13,7 @@ import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/core/database/migrations/database_migration_v16.dart';
+import 'package:solaris/core/database/migrations/database_migration_v17.dart';
 import 'package:solaris/core/database/migrations/database_migration_v2.dart';
 import 'package:solaris/core/database/migrations/database_migration_v3.dart';
 import 'package:solaris/core/database/migrations/database_migration_v4.dart';
@@ -49,6 +50,7 @@ void main() {
     DatabaseMigrationV14.statements,
     DatabaseMigrationV15.statements,
     DatabaseMigrationV16.statements,
+    DatabaseMigrationV17.statements,
   ];
   late Database database;
   late ImmoDao dao;
@@ -334,6 +336,14 @@ void main() {
       limit: 1,
     )).single;
     expect(last['amount_minor'], 234000);
+    expect(
+      await database.query(
+        'taxable_income_events',
+        where: 'source = ?',
+        whereArgs: ['realEstate'],
+      ),
+      isNotEmpty,
+    );
   });
 
   test('la carte Légende verse le loyer avec son bonus sans plafond', () async {

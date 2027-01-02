@@ -94,6 +94,7 @@ void main() {
         home: BusinessHomeScreen(
           controller: controller,
           onOpenConstruction: () {},
+          onOpenBank: () {},
           onOpenHolding: () {
             opened = true;
             navigatorKey.currentState!.push(
@@ -135,7 +136,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(home: BusinessFoundScreen(onOpenConstruction: () {})),
+      MaterialApp(
+        home: BusinessFoundScreen(onOpenConstruction: () {}, onOpenBank: () {}),
+      ),
     );
 
     expect(find.text('Société holding'), findsNothing);

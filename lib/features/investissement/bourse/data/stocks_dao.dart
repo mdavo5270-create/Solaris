@@ -20,6 +20,8 @@ import '../rules/market/int_math.dart';
 import '../rules/market/market_engine.dart';
 import '../rules/orders/order_rules.dart';
 import 'market_session.dart';
+import '../../../profil/taxes/application/tax_service.dart';
+import '../../../profil/taxes/rules/tax_rules.dart';
 
 class StocksDao {
   StocksDao({Future<Database> Function()? databaseProvider})
@@ -546,6 +548,16 @@ GROUP BY candle.ticker
         ).toRow(),
       );
       await batch.commit(noResult: true);
+      for (final event in session.taxableEvents) {
+        await TaxService.recordTaxableEvent(
+          txn,
+          source: event.source,
+          reference: event.reference,
+          description: event.description,
+          amountMinor: event.amountMinor,
+          atMs: event.atMs,
+        );
+      }
       return result;
     });
   }
@@ -804,6 +816,16 @@ WHERE candle.timeframe = ?
     final createdEntitlements = <String>{};
     final paidStoredEntitlements = <_DividendEntitlement>[];
     final dividendRows = <Map<String, Object?>>[];
+    final taxableDividendEvents =
+        <
+          ({
+            TaxSource source,
+            String reference,
+            String description,
+            int amountMinor,
+            int atMs,
+          })
+        >[];
     final holdingLedgerRows = <Map<String, Object?>>[];
     final sealedTickers = (await txn.query(
       'holding_sealed_positions',
@@ -954,6 +976,18 @@ WHERE candle.timeframe = ?
               'created_at': atMs,
               'tick': tick,
             });
+            if (amountMinor > 0) {
+              taxableDividendEvents.add((
+                source: isSealed ? TaxSource.holding : TaxSource.stocks,
+                reference:
+                    '${isSealed ? 'holding' : 'stocks'}-dividend:${stock.ticker}:$tick',
+                description: isSealed
+                    ? 'Dividende reçu par la Holding sur ${stock.ticker}'
+                    : 'Dividende reçu sur ${stock.ticker}',
+                amountMinor: amountMinor,
+                atMs: atMs,
+              ));
+            }
             // Un droit né puis payé pendant ce rejeu n'a jamais été stocké.
             if (!createdEntitlements.remove(key)) {
               paidStoredEntitlements.add(entitlement);
@@ -1120,6 +1154,16 @@ WHERE candle.timeframe = ?
       );
     }
     await batch.commit(noResult: true);
+    for (final event in [...session.taxableEvents, ...taxableDividendEvents]) {
+      await TaxService.recordTaxableEvent(
+        txn,
+        source: event.source,
+        reference: event.reference,
+        description: event.description,
+        amountMinor: event.amountMinor,
+        atMs: event.atMs,
+      );
+    }
   }
 
   void _updateCandle({

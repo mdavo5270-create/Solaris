@@ -214,7 +214,7 @@ class CryptoDao {
         'acquired_at': at,
       });
 
-  Future<void> record({
+  Future<int> record({
     required String kind,
     String? ref,
     int units = 0,

@@ -12,12 +12,14 @@ class BusinessHomeScreen extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onOpenConstruction,
+    required this.onOpenBank,
     required this.onOpenHolding,
     required this.onOpenFounder,
   });
 
   final BusinessController controller;
   final VoidCallback onOpenConstruction;
+  final VoidCallback onOpenBank;
   final VoidCallback onOpenHolding;
   final VoidCallback onOpenFounder;
 
@@ -47,6 +49,7 @@ class BusinessHomeScreen extends StatelessWidget {
                         builder: (_) => BusinessServicesScreen(
                           controller: controller,
                           onOpenConstruction: onOpenConstruction,
+                          onOpenBank: onOpenBank,
                         ),
                       ),
                     ),
@@ -91,7 +94,9 @@ class BusinessHomeScreen extends StatelessWidget {
                   ] else ...[
                     for (final company in data.companies)
                       BusinessServiceTile(
-                        icon: company.category == BusinessCategory.holding
+                        icon:
+                            company.category == BusinessCategory.holding ||
+                                company.category == BusinessCategory.banque
                             ? Icons.account_balance_rounded
                             : Icons.apartment_rounded,
                         iconColor: company.category == BusinessCategory.holding
@@ -102,11 +107,13 @@ class BusinessHomeScreen extends StatelessWidget {
                           BusinessCategory.holding => 'Ouvrir la Holding',
                           BusinessCategory.construction =>
                             'Ouvrir Construction',
+                          BusinessCategory.banque => 'Ouvrir la Banque',
                           _ => 'Ouvrir l’entreprise',
                         },
                         onTap: switch (company.category) {
                           BusinessCategory.holding => onOpenHolding,
                           BusinessCategory.construction => onOpenConstruction,
+                          BusinessCategory.banque => onOpenBank,
                           _ => () => ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Bientôt disponible')),
                           ),

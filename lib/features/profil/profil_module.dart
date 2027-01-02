@@ -7,6 +7,7 @@ import 'ui/profil_controller.dart';
 import 'ui/screens/profil_home_screen.dart';
 import 'ui/screens/settings_screen.dart';
 import 'ui/screens/statistics_screen.dart';
+import 'taxes/ui/tax_screen.dart';
 
 class ProfilModule extends StatefulWidget {
   const ProfilModule({super.key, this.active = true, this.controller});
@@ -147,12 +148,20 @@ class _ProfilModuleState extends State<ProfilModule> {
                 builder: (_) => StatisticsScreen(controller: controller),
               );
             }
+            if (settings.name == '/impots') {
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => const TaxScreen(),
+              );
+            }
             return MaterialPageRoute<void>(
               settings: settings,
               builder: (_) => ProfilHomeScreen(
                 controller: controller,
                 onOpenStatistics: () =>
                     _navigator.currentState?.pushNamed('/statistiques'),
+                onOpenTaxes: () =>
+                    _navigator.currentState?.pushNamed('/impots'),
                 onOpenSettings: () =>
                     _navigator.currentState?.pushNamed('/parametres'),
               ),

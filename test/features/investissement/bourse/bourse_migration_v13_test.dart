@@ -85,7 +85,7 @@ void main() {
       databaseProvider: () async => db,
     ).initializeMarket(catalog, realConfig());
 
-    expect(DatabaseConstants.dbVersion, 16);
+    expect(DatabaseConstants.dbVersion, 17);
     expect(await db.query('bank_accounts', orderBy: 'id'), accounts);
     final states = await db.query('market_state');
     expect(states, hasLength(100));

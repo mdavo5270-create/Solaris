@@ -18,6 +18,7 @@ import 'package:solaris/core/database/migrations/database_migration_v13.dart';
 import 'package:solaris/core/database/migrations/database_migration_v14.dart';
 import 'package:solaris/core/database/migrations/database_migration_v15.dart';
 import 'package:solaris/core/database/migrations/database_migration_v16.dart';
+import 'package:solaris/core/database/migrations/database_migration_v17.dart';
 import 'package:solaris/core/database/seeds/initial_data.dart';
 import 'package:solaris/features/business/holding/rules/holding_config.dart';
 import 'package:solaris/features/investissement/bourse/catalog/stock_definition.dart';
@@ -109,6 +110,9 @@ void main() {
           await db.execute(statement);
         }
         for (final statement in DatabaseMigrationV16.statements) {
+          await db.execute(statement);
+        }
+        for (final statement in DatabaseMigrationV17.statements) {
           await db.execute(statement);
         }
       },
@@ -383,9 +387,23 @@ void main() {
         OrderResult.insufficientShares,
       );
 
+      await database.update(
+        'stock_positions',
+        {'average_cost_minor': 1},
+        where: 'ticker = ?',
+        whereArgs: [stock.ticker],
+      );
       expect(
         await dao.sell(stock, 2, const FillCalculator()),
         OrderResult.filled,
+      );
+      expect(
+        await database.query(
+          'taxable_income_events',
+          where: 'source = ?',
+          whereArgs: ['stocks'],
+        ),
+        isNotEmpty,
       );
       expect((await dao.getPositionRow(stock.ticker))?['quantity'], 1);
       await database.update(

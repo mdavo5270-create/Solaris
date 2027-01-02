@@ -67,10 +67,12 @@ class BusinessServicesScreen extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onOpenConstruction,
+    required this.onOpenBank,
   });
 
   final BusinessController controller;
   final VoidCallback onOpenConstruction;
+  final VoidCallback onOpenBank;
 
   @override
   Widget build(BuildContext context) {
@@ -90,8 +92,12 @@ class BusinessServicesScreen extends StatelessWidget {
           icon: Icons.add_business_outlined,
           title: 'Fonder une entreprise',
           subtitle: 'Choisir une catégorie',
-          onTap: () =>
-              open(BusinessFoundScreen(onOpenConstruction: onOpenConstruction)),
+          onTap: () => open(
+            BusinessFoundScreen(
+              onOpenConstruction: onOpenConstruction,
+              onOpenBank: onOpenBank,
+            ),
+          ),
         ),
         BusinessServiceTile(
           icon: Icons.merge_type_rounded,

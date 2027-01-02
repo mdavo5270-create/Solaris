@@ -19,8 +19,8 @@ void main() {
     expect(() => BusinessRules.nextSlotPriceMinor(2), throwsArgumentError);
   });
 
-  test('neuf catégories et trois fusions conditionnées', () {
-    expect(BusinessCategory.values, hasLength(9));
+  test('dix catégories et trois fusions conditionnées', () {
+    expect(BusinessCategory.values, hasLength(10));
     expect(BusinessConfig.merges, hasLength(3));
     final hotel = BusinessConfig.merges.first;
     expect(BusinessRules.canMerge(hotel, {}), isFalse);

@@ -10,11 +10,13 @@ class ProfilHomeScreen extends StatelessWidget {
   const ProfilHomeScreen({
     super.key,
     required this.controller,
+    required this.onOpenTaxes,
     required this.onOpenStatistics,
     required this.onOpenSettings,
   });
 
   final ProfilController controller;
+  final VoidCallback onOpenTaxes;
   final VoidCallback onOpenStatistics;
   final VoidCallback onOpenSettings;
 
@@ -59,6 +61,22 @@ class ProfilHomeScreen extends StatelessWidget {
                     _CategoryCard(value: categories[index], total: total),
               ),
               const SizedBox(height: 18),
+              FilledButton(
+                onPressed: onOpenTaxes,
+                style: FilledButton.styleFrom(
+                  backgroundColor: ProfilPalette.button,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(50),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                ),
+                child: const Text(
+                  'Impôts',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 10),
               FilledButton(
                 onPressed: onOpenStatistics,
                 style: FilledButton.styleFrom(

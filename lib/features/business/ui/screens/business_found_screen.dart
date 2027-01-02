@@ -4,9 +4,14 @@ import '../../rules/business_config.dart';
 import '../widgets/business_widgets.dart';
 
 class BusinessFoundScreen extends StatelessWidget {
-  const BusinessFoundScreen({super.key, required this.onOpenConstruction});
+  const BusinessFoundScreen({
+    super.key,
+    required this.onOpenConstruction,
+    required this.onOpenBank,
+  });
 
   final VoidCallback onOpenConstruction;
+  final VoidCallback onOpenBank;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +43,8 @@ class BusinessFoundScreen extends StatelessWidget {
               padding: const EdgeInsets.all(8),
               onTap: category == BusinessCategory.construction
                   ? onOpenConstruction
+                  : category == BusinessCategory.banque
+                  ? onOpenBank
                   : () => ScaffoldMessenger.of(context)
                       ..hideCurrentSnackBar()
                       ..showSnackBar(
